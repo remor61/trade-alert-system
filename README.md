@@ -107,6 +107,14 @@ Estratégia própria, sem relação com o setup Slow Stoch. Só compras, tudo no
     | Risco 100 (85–115) | Inside + Gap, `stoch95_14` | +251% | 36,7% | 15,3% | 590 | 306 | 316 |
     | Risco 50 (40–60) | SSI + Trap MM50 + Gap, `stoch95_14` | +191% | 28,0% | 11,3% | 646 | 234 | 215 |
 
+  - Bancas maiores (`CARTEIRA_BANCA=15000` ou `20000`, só risco 100, posição máxima por trade ainda 10.000). Retorno em % da própria banca:
+
+    | Banca | Melhor setup | Retorno | Lucro | % ao ano | DD máx | Trades |
+    |---|---|---|---|---|---|---|
+    | 10.000 | Inside + Gap, `stoch95_14` | +251% | 25.108 USD | 36,7% | 15,3% | 590 |
+    | 15.000 | Inside + Gap, `stoch95_14` | +208% | 31.148 USD | 30,3% | 14,0% | 679 |
+    | 20.000 | Trap + BVI + Gap, `stoch95_8` | +170% | 34.069 USD | 24,9% | 16,6% | 671 |
+
   - Com a banca única, o melhor setup por ativo (123 + Inside + Trap + Trap MM50 + Gap, `stoch95_8`) cai de +581% para +101% (risco 100) e +99% (risco 50): metade dos trades sai reduzida e 857 sinais se perdem por falta de caixa.
 
 ## Dados

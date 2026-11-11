@@ -8,7 +8,9 @@ Mesmos sinais, entradas, saídas e meses do backtest por ativo (src/campanhas.py
     desconhecida); entradas do mesmo dia em ativos diferentes seguem a ordem alfabética dos ativos;
   - uma posição por vez por ativo; trade ainda aberto no fim da série prende o caixa e não entra no resultado.
 Sizings: risco100 (o atual: risco mais perto de 100 USD dentro de 85–115) e risco50 (mais perto de 50 dentro de 40–60).
-Roda as 127 combinações de gatilhos x todas as saídas e grava, por sizing, results/campanhas_carteira10k_<sizing>_*.
+Roda as 127 combinações de gatilhos x todas as saídas e grava, por sizing, results/campanhas_carteira<banca>k_<sizing>_*.
+CARTEIRA_BANCA (padrão 10000) muda a banca; CARTEIRA_SIZING (ex.: risco100) roda só esse sizing. A posição máxima por
+trade continua a do sizing original (10.000 USD), qualquer que seja a banca.
 uso: python src/carteira.py [--desde AAAA-MM-DD] [TICKER ...]   (padrão: os 15 ativos do estudo, desde 2020)"""
 import os, sys, itertools, heapq, numpy as np, pandas as pd
 from concurrent.futures import ProcessPoolExecutor
@@ -17,8 +19,10 @@ import campanhas as C
 from sizing import shares
 from split import SPLIT
 
-BANK = 10_000
+BANK = int(os.environ.get('CARTEIRA_BANCA', 10_000))
 SIZING = {'risco100': (100, 85, 115), 'risco50': (50, 40, 60)}
+if os.environ.get('CARTEIRA_SIZING'): SIZING = {k: SIZING[k] for k in os.environ['CARTEIRA_SIZING'].split(',')}
+BK = f'{BANK:,}'.replace(',', '.')
 SYMS = 'AAPL APP AVGO BRK.B GE IBKR ISRG LLY MA MNST MSFT NFLX NTRA NVDA WMT'
 COMBOS = [c for r in range(1, 8) for c in itertools.combinations(C.KINDS, r)]
 MID = pd.Timestamp('2023-06-01').date()
@@ -134,13 +138,14 @@ def planilhas(R, TR, sz, since, syms):
            'aloc_mediana': 'Alocado mediana USD', 'aloc_max': 'Alocado máx USD', 'dias_caixa_cheio': '% dias com >= 95% alocado'} \
         | {f'n_{k}': f'n {NM[k]}' for k in C.KINDS} \
         | {f'ret_{a}': f'{a} ret %' for a in anos} | {f'dd_{a}': f'{a} DD %' for a in anos} | {f'tr_{a}': f'{a} trades' for a in anos}
-    notas = [f'Campanhas em carteira: UMA banca de 10.000 USD para os {len(syms)} ativos juntos ({", ".join(syms)}), sem alavancagem, desde {since}.',
+    notas = [f'Campanhas em carteira: UMA banca de {BK} USD para os {len(syms)} ativos juntos ({", ".join(syms)}), sem alavancagem, desde {since}.',
              f'Sizing "{sz}": quantidade com risco o mais perto de {risk} USD dentro de {lo}–{hi} (arredonda para cima ou para baixo; fora da faixa, a de baixo; mínimo 1).',
-             'Caixa = 10.000 + lucro realizado - valor das posições abertas (qtd x preço de entrada). Sem juros compostos: o risco por trade não cresce com a banca.',
+             f'Caixa = {BK} + lucro realizado - valor das posições abertas (qtd x preço de entrada). Sem juros compostos: o risco por trade não cresce com a banca.',
              'Se a posição custa mais que o caixa, compra o que o caixa paga (trade reduzido, risco menor). Sem caixa para 1 ação, o sinal é perdido.',
              'O dinheiro de uma saída volta ao caixa no pregão seguinte. Entradas do mesmo dia em ativos diferentes seguem a ordem alfabética dos ativos.',
              'Uma posição por vez por ativo. Só entradas nos meses D (sorteio fixo por ano, src/split.py). Gap fechando no próprio candle.',
-             'Retorno % = lucro total ÷ 10.000. DD máx = maior queda do lucro realizado (trades em ordem de saída), em % de 10.000. Por ano = ano de saída.',
+             f'Retorno % = lucro total ÷ {BK}. DD máx = maior queda do lucro realizado (trades em ordem de saída), em % de {BK}. Por ano = ano de saída.',
+             'Posição máxima por trade: 10.000 USD (sizing original), também com banca maior.',
              'Alocado = soma do valor das posições abertas em cada pregão (entrada e saída incluídas). Sem custos, sem juros sobre o caixa.',
              'Saídas: topo anterior (ou 2R), 2R, 3R, sinal de venda e as variantes de Slow Stoch 14-3 e 8-3 (ver README). Stop sempre ativo; tempo: 260 pregões.',
              f'Meses: {MONTHS}. A otimização escolhe a melhor de {len(R)} combinações: o resultado do topo está superestimado (sobreajuste).']
@@ -157,7 +162,7 @@ def planilhas(R, TR, sz, since, syms):
                     if isinstance(c.value, float): c.number_format = '0.0'
             if ws.title not in ('Notas',): ws.column_dimensions['A'].width = 30
         xw.book['Notas'].column_dimensions['A'].width = 150
-    tag = f'{RESULTS}/campanhas_carteira10k_{sz}'
+    tag = f'{RESULTS}/campanhas_carteira{BANK // 1000}k_{sz}'
     with pd.ExcelWriter(f'{tag}_gatilhos.xlsx', engine='openpyxl') as xw:
         pd.DataFrame({'Notas': notas[:-1] + [f'Meses: {MONTHS}.']}).to_excel(xw, sheet_name='Notas', index=False)
         for v, nome in (('ret', 'Retorno %'), ('dd', 'DD máx %'), ('trades', 'Trades')):
