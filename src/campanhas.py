@@ -9,7 +9,8 @@ Gatilhos (compra por ordem stop 1 tick acima do preço de gatilho; tick = min(0,
   ssi     sombra superior ignorada: sombra superior >= 50% da amplitude; gatilho máx., acima da MME8; stop mín.
   trapmm  trap na MM50: mínima toca/fura a MM50 e fecha acima, vindo de fechamento acima; gatilho máx.; stop mín.
   gap     gap de baixa (abertura < mín. anterior); entrada quando volta à mín. anterior + 1 tick no próprio candle do gap;
-          stop na mínima do candle que fechou o gap conhecida até a entrada (candle de baixa: a abertura)
+          stop na mínima do último pivô de baixa (fundo de 3 candles, confirmado antes da entrada) abaixo da mínima do
+          candle da entrada
 Saídas (cada teste roda com todas): topo (último topo diário acima da entrada, senão 2R), 2R, 3R,
   sinal (qualquer gatilho de venda espelhado formado depois da entrada), stoch (Slow Stoch 14/3 %K > 80 no fechamento).
   Variantes do Slow Stoch (%K no fechamento; sufixo _14 = 14/3, _8 = 8/3; "na entrada" = %K do último candle fechado antes dela):
@@ -110,6 +111,12 @@ def last_top_above(d, px, e):
         if h[p] > max(h[p - 2], h[p - 1]) and h[p] >= max(h[p + 1], h[p + 2]) and h[p] > px: return h[p]
     return None
 
+def gap_stop(l, e):
+    """mínima do último pivô de baixa (l[p] < vizinhas, confirmado até e-1) abaixo da mínima do candle e; None se não há"""
+    for p in range(e - 2, max(e - 300, 1) - 1, -1):
+        if l[p] < l[p - 1] and l[p] < l[p + 1] and l[p] < l[e]: return l[p]
+    return None
+
 def candidates(d, buys, kinds, start_date):
     """entradas possíveis dos gatilhos em kinds, em ordem (barra, preço, gatilho): (e, px, i_kind, kind, s, stop, hk)"""
     o, h, l, c = d['o'], d['h'], d['l'], d['c']; n = len(c)
@@ -121,14 +128,11 @@ def candidates(d, buys, kinds, start_date):
         for e in win:
             if h[e] >= trig:
                 px = max(o[e], trig); hk = None
-                # gap: stop na mínima do candle que fechou o gap, conhecida até a entrada
-                # (alta O->L->H: a mínima veio antes; baixa O->H->L: até a entrada a mínima era a abertura)
-                st = (l[e] if c[e] >= o[e] and not GAP_PIOR else o[e]) if kind == 'gap' else stop
+                # gap: stop na mínima do último pivô de baixa abaixo da mínima do candle da entrada
+                st = gap_stop(l, e) if kind == 'gap' else stop
                 B = d['h1'].get(d['date'][e])
-                if B is not None and (r := entry_1h(B, trig)) is not None:
-                    hk, px, lsf = r
-                    if kind == 'gap': st = lsf
-                if d['date'][e] >= start_date and dev[e] and d['trend'][e - 1] and st < px:
+                if B is not None and (r := entry_1h(B, trig)) is not None: hk, px, _ = r
+                if st is not None and d['date'][e] >= start_date and dev[e] and d['trend'][e - 1] and st < px:
                     cands.append((e, px, KINDS.index(kind), kind, s, st, hk))
                 break
     cands.sort()
