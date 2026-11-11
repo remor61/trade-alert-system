@@ -110,8 +110,9 @@ def last_top_above(d, px, e):
         if h[p] > max(h[p - 2], h[p - 1]) and h[p] >= max(h[p + 1], h[p + 2]) and h[p] > px: return h[p]
     return None
 
-def backtest(d, buys, sells_by_bar, kinds, exit_kind, start_date):
-    o, h, l, c, k = d['o'], d['h'], d['l'], d['c'], d['k']; n = len(c)
+def candidates(d, buys, kinds, start_date):
+    """entradas possíveis dos gatilhos em kinds, em ordem (barra, preço, gatilho): (e, px, i_kind, kind, s, stop, hk)"""
+    o, h, l, c = d['o'], d['h'], d['l'], d['c']; n = len(c)
     dev = is_dev(d['date']) if MONTHS == 'D' else (~is_dev(d['date']) if MONTHS == 'R' else np.ones(n, bool))
     # candidatos: primeira barra da janela que atinge o gatilho
     cands = []
@@ -131,15 +132,25 @@ def backtest(d, buys, sells_by_bar, kinds, exit_kind, start_date):
                     cands.append((e, px, KINDS.index(kind), kind, s, st, hk))
                 break
     cands.sort()
+    return cands
+
+def trade(d, cand, exit_kind, sells_by_bar):
+    """simula uma entrada; None se o trade ainda está aberto no fim da série"""
+    e, px, _, kind, s, st, hk = cand
+    risk = px - st
+    tg = {'topo': last_top_above(d, px, e) or px + 2 * risk, '2R': px + 2 * risk, '3R': px + 3 * risk}.get(exit_kind)
+    x = sim(d, e, px, st, tg, exit_kind, sells_by_bar, hk)
+    if x is None: return None
+    xd, xp, why = x
+    return dict(trig=kind, sbar=s, ebar=e, xbar=xd, edate=d['date'][e], xdate=d['date'][xd], entry=px, stop_px=st, tgt_px=tg, exit=xp, reason=why)
+
+def backtest(d, buys, sells_by_bar, kinds, exit_kind, start_date):
     trades, free = [], -1
-    for e, px, _, kind, s, st, hk in cands:
-        if e <= free: continue
-        risk = px - st
-        tg = {'topo': last_top_above(d, px, e) or px + 2 * risk, '2R': px + 2 * risk, '3R': px + 3 * risk}.get(exit_kind)
-        x = sim(d, e, px, st, tg, exit_kind, sells_by_bar, hk)
-        if x is None: break   # trade ainda aberto: fim da série
-        xd, xp, why = x; free = xd
-        trades.append(dict(trig=kind, sbar=s, edate=d['date'][e], xdate=d['date'][xd], entry=px, stop_px=st, tgt_px=tg, exit=xp, reason=why))
+    for cand in candidates(d, buys, kinds, start_date):
+        if cand[0] <= free: continue
+        t = trade(d, cand, exit_kind, sells_by_bar)
+        if t is None: break   # trade ainda aberto: fim da série
+        free = t['xbar']; trades.append(t)
     return trades
 
 def bar_path(o, h, l, c, px=None):

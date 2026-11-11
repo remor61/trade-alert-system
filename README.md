@@ -21,7 +21,8 @@ Backtest e monitoramento do setup de compra em sobrevenda do **Slow Stochastic 8
 | `src/export_vis.py`, `vis/` | Página interativa com cunhas, sinais e trades de um ativo. |
 | `vis/campanhas_page.py` | Gráfico interativo da Campanhas para um ativo: candles, sinais coloridos por gatilho e trades de cada teste e saída (`python vis/campanhas_page.py MSFT --desde 2020-01-01` → `results/campanhas_MSFT.html`). |
 | `vis/campanhas_editor.py` | Editor interativo de trades da Campanhas (5 melhores setups comuns da otimização com 14 saídas × 15 ativos, meses D por padrão; o painel mostra o Slow Stoch 14/3 ou 8/3 do setup e os níveis da saída): remover, adicionar ou mudar a saída de trades com recálculo na hora do ativo, do total e por ano (`python vis/campanhas_editor.py` → `results/campanhas_editor.html`). |
-| `src/campanhas.py`, `src/sizing.py` | Estratégia **Campanhas** (independente do setup Slow Stoch): backtest por ativo de cada gatilho e de todos juntos, com as 5 saídas. `sizing.py` é o sizing comum às duas estratégias. |
+| `src/campanhas.py`, `src/sizing.py` | Estratégia **Campanhas** (independente do setup Slow Stoch): backtest por ativo de cada gatilho e de todos juntos, com as 14 saídas. `sizing.py` é o sizing comum às duas estratégias. |
+| `src/carteira.py` | Campanhas em carteira: uma banca única de 10.000 USD para todos os ativos, sem alavancagem, com os sizings de risco 100 (85–115) e 50 (40–60); 127 combinações × 14 saídas (`results/campanhas_carteira10k_<sizing>_*`). |
 | `tradingview/campanhas.pine` | Indicador do TradingView com os 7 gatilhos da Campanhas: candles coloridos por gatilho (mesma paleta do gráfico; o 123 pinta os 3 candles; o gap só quando fecha; label com todos os sinais quando o candle tem mais de um), compras executadas e, opcional, sinais de venda. |
 | `watchlist.txt` | Ativos da watchlist "US Stocks" do TradingView. |
 
@@ -94,6 +95,19 @@ Estratégia própria, sem relação com o setup Slow Stoch. Só compras, tudo no
 - **Execução**: uma posição por vez por ativo; com posição aberta, novos sinais são ignorados. Banca independente por ativo.
 - **Gap e dado diário**: o stop do gap fica muito perto da entrada (~0,4–0,7% do preço, mediana) e o resultado depende da ordem dos preços dentro do dia. Na convenção do repositório (candle de alta: abertura → mínima → máxima → fechamento) o gap é o melhor gatilho; no limite pessimista (`CAMP_GAP=pior`: a mínima sempre veio depois da entrada) é o pior. Por isso o teste "todos sem gap" existe à parte. `CAMP_GAP=1h` ou `15m` resolve o dia da entrada com barras intradiárias (`data/<TICKER>/h1.csv`, desde jan/2023; `m15.csv`, desde fev/2026); o sufixo `_pior` dá o limite pessimista dentro da barra. Nos 15 ativos do estudo, com o gap fechando no próprio candle: 1h desde 2023 +86% a +157% (pior dentro da hora −16% a −94%); 15 min desde fev/2026 +12% a +23% (pior dentro da barra −8% a +5%). A vantagem do gap existe, mas é bem menor do que o diário sugere e a amostra intradiária ainda é curta.
 - Rodar: `python src/campanhas.py [--desde AAAA-MM-DD] [TICKER ...]` grava `results/campanhas_*.csv`.
+- **Carteira com banca única** (`src/carteira.py`, 11/11/2026). Os backtests acima usam uma banca de 10.000 por ativo. Aqui uma só banca de 10.000 USD atende os 15 ativos, sem alavancagem:
+  - Caixa = 10.000 + lucro realizado − valor das posições abertas. O risco por trade não cresce com a banca.
+  - Se a posição custa mais que o caixa, compra o que o caixa paga (trade reduzido). Sem caixa para 1 ação, o sinal é perdido.
+  - O dinheiro de uma saída volta ao caixa no pregão seguinte. Entradas do mesmo dia seguem a ordem alfabética dos ativos.
+  - Com caixa infinito, a carteira repete exatamente a soma dos backtests por ativo.
+  - Resultado nos meses D, desde 2020, melhor setup de cada sizing:
+
+    | Sizing | Setup | Retorno | % ao ano | DD máx | Trades | Reduzidos | Perdidos |
+    |---|---|---|---|---|---|---|---|
+    | Risco 100 (85–115) | Inside + Gap, `stoch95_14` | +251% | 36,7% | 15,3% | 590 | 306 | 316 |
+    | Risco 50 (40–60) | SSI + Trap MM50 + Gap, `stoch95_14` | +191% | 28,0% | 11,3% | 646 | 234 | 215 |
+
+  - Com a banca única, o melhor setup por ativo (123 + Inside + Trap + Trap MM50 + Gap, `stoch95_8`) cai de +581% para +101% (risco 100) e +99% (risco 50): metade dos trades sai reduzida e 857 sinais se perdem por falta de caixa.
 
 ## Dados
 `data/` e `results/` ficam fora do git: os dados são do TradingView e podem ser refeitos com `import_tv.py`.
