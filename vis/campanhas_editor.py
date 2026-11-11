@@ -153,6 +153,8 @@ let ED={},CANSAVE=true;try{ED=JSON.parse(localStorage.getItem(KEY)||'{}');localS
 function save(){try{localStorage.setItem(KEY,JSON.stringify(ED))}catch(e){}}
 function ed(si,s){const k=D.setups[si].id+'|'+s;return ED[k]||(ED[k]={rm:{},mod:{},add:[]})}
 // trades efetivos: [{id,ei,xi,ep,sp,xp,k,why,tg,orig:bool,removed,modified}]
+// duração do trade: pregões da entrada até a saída (0 = sai no dia da entrada) e dias corridos
+function dur(A,ei,xi){const p=xi-ei,c=Math.round((Date.parse(A.t[xi])-Date.parse(A.t[ei]))/864e5);return `${p} ${p===1?'pregão':'pregões'} (${c} ${c===1?'dia corrido':'dias corridos'})`}
 function trades(si,s,includeRemoved){const A=D.assets[s],E=ed(si,s),out=[];
  A.trades[si].forEach((t,i)=>{const id='o'+i,m=E.mod[id]||{};const r={id,ei:t[0],xi:m.xi??t[1],k:t[2],ep:m.ep??t[3],sp:m.sp??t[4],tg:t[5],xp:m.xp??t[6],s:t[8],why:m.xi!=null||m.xp!=null?'manual':t[7],orig:true,removed:!!E.rm[id],modified:!!E.mod[id]};
   if(includeRemoved||!r.removed)out.push(r)});
@@ -228,7 +230,7 @@ function panel(){const P=$('panel'),A=D.assets[sym];
  P.innerHTML=`<h2>Trade ${T.k<0?'manual':KN[T.k]}${T.removed?'<span class="tag">removido</span>':''}${T.modified?'<span class="tag">alterado</span>':''}${!T.orig?'<span class="tag">adicionado</span>':''}</h2>
  <div class="form"><span>Entrada</span><b>${A.t[T.ei]} · ${fp(T.ep)}</b><span>Stop</span><input id="fSp" value="${fp(T.sp)}">
  ${T.tg!=null?`<span>Alvo original</span><b>${fp(T.tg)}</b>`:''}<span>Saída</span><b id="fXd">${A.t[T.xi]}</b><span>Preço saída</span><input id="fXp" value="${fp(T.xp)}">
- <span>Motivo</span><b>${T.why}</b><span>Quantidade</span><b>${q}</b><span>Resultado</span><b class="${cls(pl)}">${(pl>0?'+':'')+pl.toFixed(0)} USD · ${(pl>0?'+':'')+(100*pl/BANK).toFixed(2)}% da banca</b></div>
+ <span>Duração</span><b>${dur(A,T.ei,T.xi)}</b><span>Motivo</span><b>${T.why}</b><span>Quantidade</span><b>${q}</b><span>Resultado</span><b class="${cls(pl)}">${(pl>0?'+':'')+pl.toFixed(0)} USD · ${(pl>0?'+':'')+(100*pl/BANK).toFixed(2)}% da banca</b></div>
  <div class="row">${T.removed?'<button id="fRestore">Restaurar</button>':`<button id="fApply">Aplicar preços</button><button id="fRm">Remover</button>`}
  ${T.modified?'<button id="fUndo">Voltar ao original</button>':''}<button id="fClose">Fechar</button></div><div class="hint" id="fErr">${T.removed?'':'Para mudar a saída: arraste a bolinha ● ou clique num candle depois da entrada (o preço é o do clique, dentro da máxima/mínima do candle). Esc fecha.'}</div>`;
  const E=ed(setupI,sym);
@@ -291,7 +293,7 @@ cv.addEventListener('pointerdown',e=>{const r=cv.getBoundingClientRect(),px=e.cl
  drag={x:e.clientX,y:e.clientY,s:view.start,moved:false}});
 cv.addEventListener('pointermove',e=>{const r=cv.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
  if(xdrag){const T=trades(setupI,sym,true).find(t=>t.id===xdrag.id);const[i,p]=exitAt(T,px,py);xdrag.xi=i;xdrag.xp=p;draw();
-  const q=shares(T.ep,T.sp),pl=q*(p-T.ep),A=D.assets[sym];tip.innerHTML=`Saída: <b>${A.t[i]}</b> · ${fp(p)}<br>Resultado: <b class="${cls(pl)}">${(pl>0?'+':'')+pl.toFixed(0)} USD · ${(pl>0?'+':'')+(100*pl/BANK).toFixed(2)}% da banca</b>`;
+  const q=shares(T.ep,T.sp),pl=q*(p-T.ep),A=D.assets[sym];tip.innerHTML=`Saída: <b>${A.t[i]}</b> · ${fp(p)} · ${dur(A,T.ei,i)}<br>Resultado: <b class="${cls(pl)}">${(pl>0?'+':'')+pl.toFixed(0)} USD · ${(pl>0?'+':'')+(100*pl/BANK).toFixed(2)}% da banca</b>`;
   tip.style.display='block';tip.style.left=Math.min(px+14,box.clientWidth-tip.offsetWidth)+'px';tip.style.top=Math.max(0,py-50)+'px';cv.style.cursor='grabbing';return}
  if(drag){if(Math.abs(e.clientX-drag.x)>4)drag.moved=true;if(drag.moved){view.start=drag.s-(e.clientX-drag.x)/bw();clamp();tip.style.display='none';draw();return}}
  const i=idxAt(px),A=D.assets[sym];if(i>=0&&i<N()&&px<PW()){hover=i;draw();const t=mode?null:hit(px,py);
