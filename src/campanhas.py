@@ -139,7 +139,7 @@ def backtest(d, buys, sells_by_bar, kinds, exit_kind, start_date):
         x = sim(d, e, px, st, tg, exit_kind, sells_by_bar, hk)
         if x is None: break   # trade ainda aberto: fim da série
         xd, xp, why = x; free = xd
-        trades.append(dict(trig=kind, edate=d['date'][e], xdate=d['date'][xd], entry=px, stop_px=st, tgt_px=tg, exit=xp, reason=why))
+        trades.append(dict(trig=kind, sbar=s, edate=d['date'][e], xdate=d['date'][xd], entry=px, stop_px=st, tgt_px=tg, exit=xp, reason=why))
     return trades
 
 def bar_path(o, h, l, c, px=None):

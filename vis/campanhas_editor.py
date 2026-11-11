@@ -34,9 +34,8 @@ for sym in syms:
     sig = {}
     for kind, s, trig, stop, win in buys:
         if not d['trend'][s]: continue
-        if kind == 'gap':
-            if s + 1 >= n or d['h'][s + 1] < trig: continue
-            marks = [s + 1]
+        if not any(d['h'][e] >= trig for e in win): continue   # só sinais cujo gatilho foi atingido
+        if kind == 'gap': marks = [s + 1]
         elif kind == '123': marks = [s - 2, s - 1, s]
         else: marks = [s]
         for j in marks:
@@ -46,7 +45,7 @@ for sym in syms:
         T = C.backtest(d, buys, sells, kinds, ex, start)
         idx = {dt: k - i0 for k, dt in enumerate(d['date'])}
         tr.append([[idx[t['edate']], idx[t['xdate']], C.KINDS.index(t['trig']), round(t['entry'], 4), round(t['stop_px'], 4),
-                    None if t['tgt_px'] is None or t['tgt_px'] != t['tgt_px'] else round(t['tgt_px'], 4), round(t['exit'], 4), t['reason']] for t in T])
+                    None if t['tgt_px'] is None or t['tgt_px'] != t['tgt_px'] else round(t['tgt_px'], 4), round(t['exit'], 4), t['reason'], t['sbar'] - i0] for t in T])
     sl = slice(i0, n)
     assets[sym] = dict(t=[str(x) for x in d['date'][sl]], o=d['o'][sl].round(4).tolist(), h=d['h'][sl].round(4).tolist(),
                        l=d['l'][sl].round(4).tolist(), c=d['c'][sl].round(4).tolist(),
@@ -115,7 +114,7 @@ th,td{padding:3px 6px;border-bottom:1px solid var(--grid);text-align:right}th{co
 .tag{display:inline-block;font-size:11px;border:1px solid var(--axis);border-radius:4px;padding:0 5px;margin-left:4px;color:var(--ink2)}
 </style></head><body><div class="wrap">
 <h1>Campanhas · editor de trades</h1>
-<p class="sub">Arraste a bolinha ● de saída até o candle e o preço em que você saiu. Ou clique num trade (▲, ● ou a linha) e depois num candle: a saída vai para ali, no preço do clique. No painel do trade dá para remover, restaurar e ajustar stop e preço. “Novo trade”: clique no candle de entrada e depois no de saída. Tudo é recalculado na hora: ativo, total dos ativos e tabela por ano. Candle colorido = sinal do setup (cor = gatilho). Roda do mouse = zoom; arrastar = mover. As edições ficam salvas neste navegador.</p>
+<p class="sub">Arraste a bolinha ● de saída até o candle e o preço em que você saiu. Ou clique num trade (▲, ● ou a linha) e depois num candle: a saída vai para ali, no preço do clique. No painel do trade dá para remover, restaurar e ajustar stop e preço. “Novo trade”: clique no candle de entrada e depois no de saída. Tudo é recalculado na hora: ativo, total dos ativos e tabela por ano. Candle colorido (cor = gatilho): em “Cores”, só os sinais que viraram trade no setup (123 = 3 candles) ou todos os sinais do setup cujo gatilho foi atingido. Roda do mouse = zoom; arrastar = mover. As edições ficam salvas neste navegador.</p>
 <div class="bar">
  <label>Setup <select id="setup"></select></label>
  <label>Ativo <select id="sym"></select></label>
@@ -124,6 +123,7 @@ th,td{padding:3px 6px;border-bottom:1px solid var(--grid);text-align:right}th{co
  <button id="bResetAll">Desfazer todas (este setup)</button>
  <button id="bCsv">Exportar trades (CSV)</button>
  <button id="bAll">Ver tudo</button>
+ <label>Cores <select id="cmode"><option value="t">sinais dos trades</option><option value="s">todos os sinais disparados</option></select></label>
 </div>
 <div class="legend" id="legend"></div>
 <div class="cols">
@@ -154,7 +154,7 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(ED))}catch(e){}}
 function ed(si,s){const k=D.setups[si].id+'|'+s;return ED[k]||(ED[k]={rm:{},mod:{},add:[]})}
 // trades efetivos: [{id,ei,xi,ep,sp,xp,k,why,tg,orig:bool,removed,modified}]
 function trades(si,s,includeRemoved){const A=D.assets[s],E=ed(si,s),out=[];
- A.trades[si].forEach((t,i)=>{const id='o'+i,m=E.mod[id]||{};const r={id,ei:t[0],xi:m.xi??t[1],k:t[2],ep:m.ep??t[3],sp:m.sp??t[4],tg:t[5],xp:m.xp??t[6],why:m.xi!=null||m.xp!=null?'manual':t[7],orig:true,removed:!!E.rm[id],modified:!!E.mod[id]};
+ A.trades[si].forEach((t,i)=>{const id='o'+i,m=E.mod[id]||{};const r={id,ei:t[0],xi:m.xi??t[1],k:t[2],ep:m.ep??t[3],sp:m.sp??t[4],tg:t[5],xp:m.xp??t[6],s:t[8],why:m.xi!=null||m.xp!=null?'manual':t[7],orig:true,removed:!!E.rm[id],modified:!!E.mod[id]};
   if(includeRemoved||!r.removed)out.push(r)});
  E.add.forEach((t,i)=>out.push({id:'a'+i,ei:t.ei,xi:t.xi,k:-1,ep:t.ep,sp:t.sp,tg:null,xp:t.xp,why:'manual',orig:false,removed:false,modified:false}));
  return out}
@@ -175,6 +175,14 @@ $('sym').onchange=e=>{sym=e.target.value;sel=null;mode=null;fitView();refresh()}
 $('bNew').onclick=()=>{mode=mode==='new1'||mode==='new2'?null:'new1';draft=null;sel=null;refresh()};
 $('bReset').onclick=()=>{if(!confirm('Desfazer todas as edições de '+sym+' neste setup?'))return;delete ED[D.setups[setupI].id+'|'+sym];save();sel=null;refresh()};
 $('bResetAll').onclick=()=>{if(!confirm('Desfazer as edições de todos os ativos neste setup?'))return;for(const s of D.syms)delete ED[D.setups[setupI].id+'|'+s];save();sel=null;refresh()};
+let CM='t';try{CM=localStorage.getItem('campanhas-editor:cores')||'t'}catch(e){}$('cmode').value=CM;
+$('cmode').onchange=e=>{CM=e.target.value;try{localStorage.setItem('campanhas-editor:cores',CM)}catch(_){}draw()};
+// candles coloridos: índice -> gatilhos (modo 't': só os sinais dos trades do setup; 's': todos os sinais disparados do setup)
+function sigMap(si,s){const A=D.assets[s],ks=D.setups[si].kinds,M={};
+ if(CM==='s'){for(const i in A.sig){const v=A.sig[i].filter(k=>ks.includes(k));if(v.length)M[i]=v}return M}
+ for(const t of trades(si,s,false)){if(t.k<0||t.s==null)continue;const m=t.k===0?[t.s-2,t.s-1,t.s]:D.kinds[t.k]==='gap'?[t.s+1]:[t.s];
+  for(const j of m){(M[j]||(M[j]=[])).includes(t.k)||M[j].push(t.k)}}
+ return M}
 $('bAll').onclick=()=>{const N=D.assets[sym].t.length;view.start=0;view.n=N+5;draw()};
 $('bCsv').onclick=()=>{const rows=[['ativo','setup','gatilho','entrada','preco_entrada','stop','saida','preco_saida','motivo','qtd','pnl_usd','editado']];
  for(const s of D.syms){const A=D.assets[s];for(const t of trades(setupI,s,true)){const q=shares(t.ep,t.sp);rows.push([s,D.setups[setupI].nome,t.k<0?'manual':KN[t.k],A.t[t.ei],t.ep,t.sp,A.t[t.xi],t.xp,t.removed?'removido':t.why,q,(q*(t.xp-t.ep)).toFixed(2),t.removed?'removido':(!t.orig?'adicionado':(t.modified?'alterado':''))])}}
@@ -253,8 +261,8 @@ function draw(){rc();const A=D.assets[sym],a=Math.max(0,Math.floor(view.start)),
  ctx.fillStyle=css.muted;ctx.fillText(S8?'Slow Stoch 8/3':'Slow Stoch 14/3',6,MH+16);
  for(const[arr,col,w]of[[KD,css.muted,1],[KK,css.ink,1.4]]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();let o2=false;for(let i=a;i<=b;i++){const v=arr[i];if(v==null){o2=false;continue}const x=xOf(i),y=yK(v);o2?ctx.lineTo(x,y):ctx.moveTo(x,y);o2=true}ctx.stroke()}
  for(const[arr,col]of[[A.ma,css.ma],[A.ema,css.ema]]){ctx.strokeStyle=col;ctx.lineWidth=1.6;ctx.beginPath();let on=false;for(let i=a;i<=b;i++){const v=arr[i];if(v==null){on=false;continue}const x=xOf(i),y=yOf(v);on?ctx.lineTo(x,y):ctx.moveTo(x,y);on=true}ctx.stroke()}
- const ks=D.setups[setupI].kinds,cw=Math.max(1,Math.min(14,bwv*.7));
- for(let i=a;i<=b;i++){const x=xOf(i),up=A.c[i]>=A.o[i];const sg=(A.sig[i]||[]).filter(k=>ks.includes(k));const col=sg.length?css['k'+sg[0]]:css.candle;
+ const SM=sigMap(setupI,sym),cw=Math.max(1,Math.min(14,bwv*.7));
+ for(let i=a;i<=b;i++){const x=xOf(i),up=A.c[i]>=A.o[i];const sg=SM[i]||[];const col=sg.length?css['k'+sg[0]]:css.candle;
   ctx.strokeStyle=col;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(Math.round(x)+.5,yOf(A.h[i]));ctx.lineTo(Math.round(x)+.5,yOf(A.l[i]));ctx.stroke();
   const y1=yOf(Math.max(A.o[i],A.c[i])),y2=yOf(Math.min(A.o[i],A.c[i])),hh=Math.max(1,y2-y1);
   if(bwv>2.5){if(up&&!sg.length){ctx.fillStyle=css.panel;ctx.fillRect(x-cw/2,y1,cw,hh);ctx.strokeRect(x-cw/2+.5,y1+.5,cw-1,Math.max(0,hh-1))}else{ctx.fillStyle=col;ctx.fillRect(x-cw/2,y1,cw,hh)}}
@@ -287,7 +295,7 @@ cv.addEventListener('pointermove',e=>{const r=cv.getBoundingClientRect(),px=e.cl
   tip.style.display='block';tip.style.left=Math.min(px+14,box.clientWidth-tip.offsetWidth)+'px';tip.style.top=Math.max(0,py-50)+'px';cv.style.cursor='grabbing';return}
  if(drag){if(Math.abs(e.clientX-drag.x)>4)drag.moved=true;if(drag.moved){view.start=drag.s-(e.clientX-drag.x)/bw();clamp();tip.style.display='none';draw();return}}
  const i=idxAt(px),A=D.assets[sym];if(i>=0&&i<N()&&px<PW()){hover=i;draw();const t=mode?null:hit(px,py);
-  let h=`<b>${A.t[i]}</b><br>A ${fp(A.o[i])} · M ${fp(A.h[i])} · m ${fp(A.l[i])} · F ${fp(A.c[i])}`;const sg=(A.sig[i]||[]).filter(k=>D.setups[setupI].kinds.includes(k));if(sg.length)h+='<br>Sinal: '+sg.map(k=>KN[k]).join(' · ');
+  let h=`<b>${A.t[i]}</b><br>A ${fp(A.o[i])} · M ${fp(A.h[i])} · m ${fp(A.l[i])} · F ${fp(A.c[i])}`;const sg=sigMap(setupI,sym)[i]||[];if(sg.length)h+='<br>Sinal: '+sg.map(k=>KN[k]).join(' · ');
   if(t)h+=`<br>${t.removed?'(removido) ':''}Trade ${t.k<0?'manual':KN[t.k]}: ${A.t[t.ei]} ${fp(t.ep)} → ${A.t[t.xi]} ${fp(t.xp)} · clique para editar`;
   if(mode==='new1')h+='<br><b>Clique para marcar a entrada</b>';if(mode==='new2'||mode==='exit')h+='<br><b>Clique para marcar a saída</b>';
   tip.innerHTML=h;tip.style.display='block';const R=box.getBoundingClientRect();let x=px+14,y=py+14;if(x+tip.offsetWidth>R.width)x=px-tip.offsetWidth-14;if(y+tip.offsetHeight>R.height)y=py-tip.offsetHeight-14;tip.style.left=Math.max(0,x)+'px';tip.style.top=Math.max(0,y)+'px';
