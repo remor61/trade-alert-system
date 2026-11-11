@@ -10,7 +10,8 @@ Mesmos sinais, entradas, saídas e meses do backtest por ativo (src/campanhas.py
 Sizings: risco100 (o atual: risco mais perto de 100 USD dentro de 85–115) e risco50 (mais perto de 50 dentro de 40–60).
 Roda as 127 combinações de gatilhos x todas as saídas e grava, por sizing, results/campanhas_carteira<banca>k_<sizing>_*.
 CARTEIRA_BANCA (padrão 10000) muda a banca; CARTEIRA_SIZING (ex.: risco100) roda só esse sizing. A posição máxima por
-trade continua a do sizing original (10.000 USD), qualquer que seja a banca.
+trade continua a do sizing original (10.000 USD), qualquer que seja a banca. CARTEIRA_SEM_REDUCAO=1: se o caixa não paga
+a quantidade inteira, o trade não é feito (sinal perdido, ativo segue livre); grava com sufixo _semreducao.
 uso: python src/carteira.py [--desde AAAA-MM-DD] [TICKER ...]   (padrão: os 15 ativos do estudo, desde 2020)"""
 import os, sys, itertools, heapq, numpy as np, pandas as pd
 from concurrent.futures import ProcessPoolExecutor
@@ -22,6 +23,7 @@ from split import SPLIT
 BANK = int(os.environ.get('CARTEIRA_BANCA', 10_000))
 SIZING = {'risco100': (100, 85, 115), 'risco50': (50, 40, 60)}
 if os.environ.get('CARTEIRA_SIZING'): SIZING = {k: SIZING[k] for k in os.environ['CARTEIRA_SIZING'].split(',')}
+NORED = os.environ.get('CARTEIRA_SEM_REDUCAO', '') not in ('', '0')
 BK = f'{BANK:,}'.replace(',', '.')
 SYMS = 'AAPL APP AVGO BRK.B GE IBKR ISRG LLY MA MNST MSFT NFLX NTRA NVDA WMT'
 COMBOS = [c for r in range(1, 8) for c in itertools.combinations(C.KINDS, r)]
@@ -70,7 +72,7 @@ def carteira(combo, ex, sz, P=None):
         while opn and opn[0][0] < day:
             _, v, pl = heapq.heappop(opn); cash += v + pl
         q = qd[sz]; mx = int(cash // px)
-        if mx < 1: skip += 1; continue
+        if mx < 1 or (NORED and q > mx): skip += 1; continue
         r = q > mx; q = min(q, mx); red += r
         sym, dates = P[a][0], P[a][2]
         if xb is None:   # aberto no fim da série: prende o caixa, fora do resultado
@@ -141,6 +143,7 @@ def planilhas(R, TR, sz, since, syms):
     notas = [f'Campanhas em carteira: UMA banca de {BK} USD para os {len(syms)} ativos juntos ({", ".join(syms)}), sem alavancagem, desde {since}.',
              f'Sizing "{sz}": quantidade com risco o mais perto de {risk} USD dentro de {lo}–{hi} (arredonda para cima ou para baixo; fora da faixa, a de baixo; mínimo 1).',
              f'Caixa = {BK} + lucro realizado - valor das posições abertas (qtd x preço de entrada). Sem juros compostos: o risco por trade não cresce com a banca.',
+             'Sem redução: se o caixa não paga a quantidade inteira, o trade não é feito (sinal perdido, o ativo segue livre).' if NORED else
              'Se a posição custa mais que o caixa, compra o que o caixa paga (trade reduzido, risco menor). Sem caixa para 1 ação, o sinal é perdido.',
              'O dinheiro de uma saída volta ao caixa no pregão seguinte. Entradas do mesmo dia em ativos diferentes seguem a ordem alfabética dos ativos.',
              'Uma posição por vez por ativo. Só entradas nos meses D (sorteio fixo por ano, src/split.py). Gap fechando no próprio candle.',
@@ -162,7 +165,7 @@ def planilhas(R, TR, sz, since, syms):
                     if isinstance(c.value, float): c.number_format = '0.0'
             if ws.title not in ('Notas',): ws.column_dimensions['A'].width = 30
         xw.book['Notas'].column_dimensions['A'].width = 150
-    tag = f'{RESULTS}/campanhas_carteira{BANK // 1000}k_{sz}'
+    tag = f'{RESULTS}/campanhas_carteira{BANK // 1000}k_{sz}' + ('_semreducao' if NORED else '')
     with pd.ExcelWriter(f'{tag}_gatilhos.xlsx', engine='openpyxl') as xw:
         pd.DataFrame({'Notas': notas[:-1] + [f'Meses: {MONTHS}.']}).to_excel(xw, sheet_name='Notas', index=False)
         for v, nome in (('ret', 'Retorno %'), ('dd', 'DD máx %'), ('trades', 'Trades')):

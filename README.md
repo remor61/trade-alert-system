@@ -116,6 +116,16 @@ Estratégia própria, sem relação com o setup Slow Stoch. Só compras, tudo no
     | 20.000 | Trap + BVI + Gap, `stoch95_8` | +170% | 34.069 USD | 24,9% | 16,6% | 671 |
 
   - Com a banca única, o melhor setup por ativo (123 + Inside + Trap + Trap MM50 + Gap, `stoch95_8`) cai de +581% para +101% (risco 100) e +99% (risco 50): metade dos trades sai reduzida e 857 sinais se perdem por falta de caixa.
+  - Sem redução (`CARTEIRA_SEM_REDUCAO=1`, arquivos `*_semreducao*`): se o caixa não paga a quantidade inteira, o trade não é feito. Meses D:
+
+    | Banca / sizing | Melhor com redução | Melhor sem redução | Retorno mediano das 1.778 combinações (com → sem) | Top 20 médio (com → sem) |
+    |---|---|---|---|---|
+    | 10k risco 100 | +251%, DD 15,3% | 123 + Trap + Gap, `stoch95_8`: +356%, DD 27,3% | 79% → 64% | 204% → 227% |
+    | 10k risco 50 | +191%, DD 11,3% | 123 + Inside + Gap, `stoch95_8`: +196%, DD 15,2% | 80% → 66% | 173% → 164% |
+    | 15k risco 100 | +208%, DD 14,0% | 123 + Inside + Gap, `stoch95_8`: +211%, DD 16,2% | 83% → 70% | 184% → 190% |
+    | 20k risco 100 | +170%, DD 16,6% | Trap + BVI + Trap MM50 + Gap, `stoch95_8`: +188%, DD 15,5% | 82% → 70% | 160% → 167% |
+
+    Sem redução, o combinado típico piora (só ~1/3 das combinações melhora) e o DD sobe um pouco; o topo melhora porque o resultado fica mais sensível a quais sinais entram (mais dispersão), não porque a regra seja melhor. Na varredura de risco sem redução, riscos vizinhos variam ±50 pontos (10k: 284% em 90, 356% em 100, 311% em 110), sinal de dependência de caminho.
 
 ## Dados
 `data/` e `results/` ficam fora do git: os dados são do TradingView e podem ser refeitos com `import_tv.py`.
