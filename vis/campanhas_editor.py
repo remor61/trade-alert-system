@@ -3,6 +3,8 @@ Clique num trade para remover/restaurar ou mudar a saída; "Novo trade" cria um 
 O resultado do ativo, o total dos ativos e a tabela por ano são recalculados na hora com o mesmo sizing do backtest
 (risco mais perto de 100 USD dentro de 85–115, banca 10.000 por ativo). As edições ficam no navegador (localStorage).
 Os trades vêm do backtest com os meses de MONTHS (padrão: D, como na otimização com as saídas por Slow Stoch 14/3 e 8/3).
+Setups "carteira<banca>-r<risco>:gatilhos:saida" mostram os trades da carteira com banca única (src/carteira.py, com
+redução): quantidade fixa vinda da simulação (pode ser reduzida pelo caixa), risco alvo na faixa 0,85R–1,15R.
 uso: python vis/campanhas_editor.py [--desde AAAA-MM-DD] [--setups "bvi+ssi+gap:stoch,..."] [TICKER ...]
      -> results/campanhas_editor.html"""
 import os, sys, json
@@ -14,13 +16,34 @@ import campanhas as C
 # 5 melhores setups comuns da otimização nos meses D com 14 saídas (10/11/2026)
 TOP5 = ('123+inside+trap+trapmm+gap:stoch95_8,123+inside+trapmm+gap:stoch95_8,123+inside+trap+gap:stoch95_8,'
         'inside+trap+bvi+trapmm+gap:stoch95_8,123+inside+trap+bvi+trapmm+gap:stoch95_8')
+# carteira 10k com redução: riscos escolhidos na varredura (11/11/2026)
+CART = 'carteira10k-r90:inside+gap:stoch95_14,carteira10k-r110:123+inside+trap+trapmm+gap:stoch95_8'
 SYMS = 'AAPL APP AVGO BRK.B GE IBKR ISRG LLY MA MNST MSFT NFLX NTRA NVDA WMT'
-a = sys.argv[1:]; since = '2020-01-01'; setups = TOP5
+a = sys.argv[1:]; since = '2020-01-01'; setups = CART + ',' + TOP5
 if '--desde' in a: k = a.index('--desde'); since = a[k + 1]; del a[k:k + 2]
 if '--setups' in a: k = a.index('--setups'); setups = a[k + 1]; del a[k:k + 2]
 since = pd.Timestamp(since).date()
-SET = [(s.split(':')[0].split('+'), s.split(':')[1]) for s in setups.split(',')]
+SET = []
+for x in setups.split(','):
+    p_ = x.split(':')
+    if len(p_) == 3:   # carteira<banca>k-r<risco>:gatilhos:saída
+        b_, r_ = p_[0][len('carteira'):].split('-r'); SET.append((p_[1].split('+'), p_[2], (int(b_.rstrip('k')) * 1000, int(r_))))
+    else: SET.append((p_[0].split('+'), p_[1], None))
 syms = a or SYMS.split()
+
+# trades das carteiras: {i_setup: {(sym, edate, kind): (qtd, reduzido)}}
+CT = {}
+if any(c for *_, c in SET):
+    import carteira as K
+    K.SIZING = {f'{c[0]}-{c[1]}': (c[1], 0.85 * c[1], 1.15 * c[1]) for *_, c in SET if c}
+    ex0 = C.EXITS; C.EXITS = sorted({e for _, e, c in SET if c})
+    P = [K.prep((x.replace('.', '_'), since)) for x in syms]; C.EXITS = ex0
+    P = [(x.replace('_', '.'), st, dt, out) for x, st, dt, out in P]
+    for i, (kinds, ex, c) in enumerate(SET):
+        if not c: continue
+        K.BANK = c[0]; T, cnt = K.carteira(tuple(kinds), ex, f'{c[0]}-{c[1]}', P)
+        CT[i] = {(t[0], t[2], t[1]): (int(t[7]), int(t[10])) for t in T}
+        print('carteira', c, '+'.join(kinds), ex, len(T), 'trades', f'{100 * sum(t[8] for t in T) / c[0]:+.1f}%', cnt)
 
 assets = {}
 for sym in syms:
@@ -41,11 +64,18 @@ for sym in syms:
         for j in marks:
             if i0 <= j < n: sig.setdefault(j - i0, set()).add(C.KINDS.index(kind))
     tr = []
-    for kinds, ex in SET:
-        T = C.backtest(d, buys, sells, kinds, ex, start)
+    for si, (kinds, ex, cart) in enumerate(SET):
         idx = {dt: k - i0 for k, dt in enumerate(d['date'])}
+        if cart:   # trades da carteira: candidatos simulados, só os que a carteira executou, com a quantidade dela
+            T = []
+            for cand in C.candidates(d, buys, kinds, start):
+                q = CT[si].get((sym, d['date'][cand[0]], cand[3]))
+                if q is None: continue
+                t = C.trade(d, cand, ex, sells); t['q'] = q; T.append(t)
+            assert len(T) == sum(1 for k in CT[si] if k[0] == sym), sym
+        else: T = C.backtest(d, buys, sells, kinds, ex, start)
         tr.append([[idx[t['edate']], idx[t['xdate']], C.KINDS.index(t['trig']), round(t['entry'], 4), round(t['stop_px'], 4),
-                    None if t['tgt_px'] is None or t['tgt_px'] != t['tgt_px'] else round(t['tgt_px'], 4), round(t['exit'], 4), t['reason'], t['sbar'] - i0] for t in T])
+                    None if t['tgt_px'] is None or t['tgt_px'] != t['tgt_px'] else round(t['tgt_px'], 4), round(t['exit'], 4), t['reason'], t['sbar'] - i0] + (list(t['q']) if 'q' in t else []) for t in T])
     sl = slice(i0, n)
     assets[sym] = dict(t=[str(x) for x in d['date'][sl]], o=d['o'][sl].round(4).tolist(), h=d['h'][sl].round(4).tolist(),
                        l=d['l'][sl].round(4).tolist(), c=d['c'][sl].round(4).tolist(),
@@ -65,9 +95,12 @@ for p_ in ('14', '8'):
            f'stoch95_{p_}': f'Stoch {p_}/3 ≥ 95 (entrada ≥ 70; senão ≥ 80)', f'stochcx_{p_}': f'Stoch {p_}/3 perde 80 (entrada ≥ 70; senão ≥ 80)'}
 def lv(e):   # níveis extras tracejados no painel do Slow Stoch
     return {'stoch85': [85], 'stoch90': [90], 'stoch95': [70, 95], 'stochcx': [70]}.get(e.split('_')[0], [])
-data = dict(kinds=C.KINDS, setups=[dict(id=f"{'+'.join(k)}:{e}", nome=' + '.join(nm[x] for x in k) + ' · ' + sx[e], kinds=[C.KINDS.index(x) for x in k],
-                                        k8=e.endswith('_8'), lv=lv(e))
-                                    for k, e in SET], syms=syms, assets=assets, months=MONTHS, since=str(since))
+bk = lambda b: f'{b:,}'.replace(',', '.')
+data = dict(kinds=C.KINDS, setups=[dict(id=(f'carteira{c[0] // 1000}k-r{c[1]}:' if c else '') + f"{'+'.join(k)}:{e}",
+                                        nome=(f'Carteira {c[0] // 1000}k risco {c[1]} · ' if c else '') + ' + '.join(nm[x] for x in k) + ' · ' + sx[e],
+                                        kinds=[C.KINDS.index(x) for x in k], k8=e.endswith('_8'), lv=lv(e),
+                                        cart=dict(bank=c[0], risk=c[1], lo=0.85 * c[1], hi=1.15 * c[1]) if c else None)
+                                    for k, e, c in SET], syms=syms, assets=assets, months=MONTHS, since=str(since))
 
 HTML = r"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Campanhas · editor de trades</title>
@@ -144,9 +177,10 @@ th,td{padding:3px 6px;border-bottom:1px solid var(--grid);text-align:right}th{co
 <script>
 (function(){
 const D=window.__D,$=id=>document.getElementById(id),cv=$('cv'),ctx=cv.getContext('2d'),box=$('box'),tip=$('tip');
-const KN=['123','Inside','Trap','BVI','SSI','Trap MM50','Gap'];const BANK=10000,RISK=100,RLO=85,RHI=115;
+const KN=['123','Inside','Trap','BVI','SSI','Trap MM50','Gap'];const CAP=10000;let BANK=10000,RISK=100,RLO=85,RHI=115,CART=null;
+function setSizing(){CART=D.setups[setupI].cart;if(CART){BANK=CART.bank;RISK=CART.risk;RLO=CART.lo;RHI=CART.hi}else{BANK=10000;RISK=100;RLO=85;RHI=115}}
 let setupI=0,sym=D.syms[0],sel=null,mode=null,draft=null,hover=null,css={};
-const view={start:0,n:260};
+const view={start:0,n:260};setSizing();
 // ---------- estado das edições (por setup e ativo) ----------
 const KEY='campanhas-editor:'+D.since+':'+D.months;
 let ED={},CANSAVE=true;try{ED=JSON.parse(localStorage.getItem(KEY)||'{}');localStorage.setItem(KEY+':t','1')}catch(e){ED={};CANSAVE=false}
@@ -156,14 +190,15 @@ function ed(si,s){const k=D.setups[si].id+'|'+s;return ED[k]||(ED[k]={rm:{},mod:
 // duração do trade: pregões da entrada até a saída (0 = sai no dia da entrada) e dias corridos
 function dur(A,ei,xi){const p=xi-ei,c=Math.round((Date.parse(A.t[xi])-Date.parse(A.t[ei]))/864e5);return `${p} ${p===1?'pregão':'pregões'} (${c} ${c===1?'dia corrido':'dias corridos'})`}
 function trades(si,s,includeRemoved){const A=D.assets[s],E=ed(si,s),out=[];
- A.trades[si].forEach((t,i)=>{const id='o'+i,m=E.mod[id]||{};const r={id,ei:t[0],xi:m.xi??t[1],k:t[2],ep:m.ep??t[3],sp:m.sp??t[4],tg:t[5],xp:m.xp??t[6],s:t[8],why:m.xi!=null||m.xp!=null?'manual':t[7],orig:true,removed:!!E.rm[id],modified:!!E.mod[id]};
+ A.trades[si].forEach((t,i)=>{const id='o'+i,m=E.mod[id]||{};const r={id,ei:t[0],xi:m.xi??t[1],k:t[2],ep:m.ep??t[3],sp:m.sp??t[4],tg:t[5],xp:m.xp??t[6],s:t[8],q:t[9]!=null&&m.sp==null?t[9]:null,red:!!t[10],why:m.xi!=null||m.xp!=null?'manual':t[7],orig:true,removed:!!E.rm[id],modified:!!E.mod[id]};
   if(includeRemoved||!r.removed)out.push(r)});
  E.add.forEach((t,i)=>out.push({id:'a'+i,ei:t.ei,xi:t.xi,k:-1,ep:t.ep,sp:t.sp,tg:null,xp:t.xp,why:'manual',orig:false,removed:false,modified:false}));
  return out}
 // ---------- sizing e estatísticas (mesmas regras do backtest) ----------
-function shares(e,s){const d=e-s;if(!(d>0))return 0;const cap=Math.max(Math.floor(BANK/e),1);const lo=Math.min(Math.floor(RISK/d),cap),hi=Math.min(Math.ceil(RISK/d),cap);
+function shares(e,s){const d=e-s;if(!(d>0))return 0;const cap=Math.max(Math.floor(CAP/e),1);const lo=Math.min(Math.floor(RISK/d),cap),hi=Math.min(Math.ceil(RISK/d),cap);
  const ok=q=>q>=1&&q*d>=RLO&&q*d<=RHI;let sh=ok(lo)&&(!ok(hi)||(RISK-lo*d)<=(hi*d-RISK))?lo:(ok(hi)?hi:lo);return Math.max(sh,1)}
-const pnl=t=>shares(t.ep,t.sp)*(t.xp-t.ep);
+const qty=t=>t.q!=null?t.q:shares(t.ep,t.sp);
+const pnl=t=>qty(t)*(t.xp-t.ep);
 function ddOf(p){let c=0,pk=0,dd=0;for(const v of p){c+=v;pk=Math.max(pk,c);dd=Math.max(dd,pk-c)}return dd}
 function stats(list,years){const L=list.slice().sort((a,b)=>a.xd<b.xd?-1:a.xd>b.xd?1:0);const p=L.map(t=>t.p);const w=p.filter(v=>v>0),l=p.filter(v=>v<=0);const sum=p.reduce((a,b)=>a+b,0);
  return{n:p.length,ret:100*sum/BANK,ano:100*sum/BANK/years,acerto:p.length?100*w.length/p.length:null,pf:l.length&&l.reduce((a,b)=>a+b,0)<0?w.reduce((a,b)=>a+b,0)/-l.reduce((a,b)=>a+b,0):null,dd:100*ddOf(p)/BANK}}
@@ -172,7 +207,7 @@ function flat(si,s){const A=D.assets[s];return trades(si,s).filter(t=>t.sp<t.ep)
 // ---------- controles ----------
 D.setups.forEach((s,i)=>{const o=document.createElement('option');o.value=i;o.textContent=(i+1)+'. '+s.nome;$('setup').appendChild(o)});
 D.syms.forEach(s=>{const o=document.createElement('option');o.value=s;o.textContent=s;$('sym').appendChild(o)});
-$('setup').onchange=e=>{setupI=+e.target.value;sel=null;mode=null;refresh()};
+$('setup').onchange=e=>{setupI=+e.target.value;setSizing();sel=null;mode=null;refresh()};
 $('sym').onchange=e=>{sym=e.target.value;sel=null;mode=null;fitView();refresh()};
 $('bNew').onclick=()=>{mode=mode==='new1'||mode==='new2'?null:'new1';draft=null;sel=null;refresh()};
 $('bReset').onclick=()=>{if(!confirm('Desfazer todas as edições de '+sym+' neste setup?'))return;delete ED[D.setups[setupI].id+'|'+sym];save();sel=null;refresh()};
@@ -187,7 +222,7 @@ function sigMap(si,s){const A=D.assets[s],ks=D.setups[si].kinds,M={};
  return M}
 $('bAll').onclick=()=>{const N=D.assets[sym].t.length;view.start=0;view.n=N+5;draw()};
 $('bCsv').onclick=()=>{const rows=[['ativo','setup','gatilho','entrada','preco_entrada','stop','saida','preco_saida','motivo','qtd','pnl_usd','editado']];
- for(const s of D.syms){const A=D.assets[s];for(const t of trades(setupI,s,true)){const q=shares(t.ep,t.sp);rows.push([s,D.setups[setupI].nome,t.k<0?'manual':KN[t.k],A.t[t.ei],t.ep,t.sp,A.t[t.xi],t.xp,t.removed?'removido':t.why,q,(q*(t.xp-t.ep)).toFixed(2),t.removed?'removido':(!t.orig?'adicionado':(t.modified?'alterado':''))])}}
+ for(const s of D.syms){const A=D.assets[s];for(const t of trades(setupI,s,true)){const q=qty(t);rows.push([s,D.setups[setupI].nome,t.k<0?'manual':KN[t.k],A.t[t.ei],t.ep,t.sp,A.t[t.xi],t.xp,t.removed?'removido':t.why,q,(q*(t.xp-t.ep)).toFixed(2),t.removed?'removido':(!t.orig?'adicionado':(t.modified?'alterado':''))])}}
  const b=new Blob([rows.map(r=>r.join(';')).join('\n')],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='campanhas_trades.csv';a.click()};
 function legend(){const k=D.setups[setupI].kinds;$('legend').innerHTML=D.kinds.map((_,i)=>`<span class="chip${k.includes(i)?'':' off'}"><i style="background:var(--k${i})"></i>${KN[i]}</span>`).join('')+`<span class="chip"><i style="background:var(--man)"></i>trade manual</span><span class="chip"><i style="background:var(--ma);height:3px"></i>MM50</span><span class="chip"><i style="background:var(--ema);height:3px"></i>MME8</span>`}
 // ---------- números ----------
@@ -202,9 +237,9 @@ function numbers(){const si=setupI;const mine=flat(si,sym);const sA=stats(mine,y
  for(const s of D.syms){const F=flat(si,s);all=all.concat(F);const st=stats(F,yearsOf(s));per.push([s,st]);const E=ed(si,s);nEd+=Object.keys(E.rm).length+Object.keys(E.mod).length+E.add.length;
   y0=Math.min(y0,+new Date(D.assets[s].start));y1=Math.max(y1,+new Date(D.assets[s].t[D.assets[s].t.length-1]))}
  const sT=stats(all,(y1-y0)/864e5/365.25);
- $('tT').textContent='Total dos '+D.syms.length+' ativos (bancas somadas)';
- $('tilesT').innerHTML=tilesHTML(sT,`<div class="tile"><b>${per.filter(([,s])=>s.ret>0).length}/${D.syms.length}</b><span>ativos positivos</span></div>`);
- $('edits').textContent=(nEd?`${nEd} edição(ões) neste setup (removidos, alterados ou adicionados).`:'Sem edições neste setup: resultado igual ao do backtest.')+(CANSAVE?'':' Este visualizador não permite salvar: as edições se perdem ao recarregar (abra o arquivo no Chrome/Safari para salvar).');
+ $('tT').textContent=CART?'Carteira: banca única de '+CART.bank.toLocaleString('pt-BR')+' USD para os '+D.syms.length+' ativos (risco alvo '+CART.risk+')':'Total dos '+D.syms.length+' ativos (bancas somadas)';
+ $('tilesT').innerHTML=tilesHTML(sT,`<div class="tile"><b>${per.filter(([,s])=>s.ret>0).length}/${D.syms.length}</b><span>ativos positivos</span></div>`+(CART?`<div class="tile"><b>${D.syms.reduce((n,s)=>n+trades(si,s).filter(t=>t.red&&t.q!=null).length,0)}</b><span>reduzidos (caixa)</span></div>`:''));
+ $('edits').textContent=(CART?'Trades e quantidades da simulação da carteira (com redução). Editar não refaz a carteira: remover um trade não libera caixa para outros; trade novo ou stop alterado usa o sizing do risco alvo. ':'')+(nEd?`${nEd} edição(ões) neste setup (removidos, alterados ou adicionados).`:'Sem edições neste setup: resultado igual ao do backtest.')+(CANSAVE?'':' Este visualizador não permite salvar: as edições se perdem ao recarregar (abra o arquivo no Chrome/Safari para salvar).');
  $('perAsset').innerHTML='<table><tr><th>Ativo</th><th>Trades</th><th>Retorno</th><th>DD</th></tr>'+per.map(([s,st])=>`<tr${s===sym?' style="font-weight:600"':''}><td>${s}</td><td>${st.n}</td><td class="${cls(st.ret)}">${f1(st.ret)}</td><td>${f1(st.dd,'%',false)}</td></tr>`).join('')+'</table>';
  // por ano
  const yrs=[...new Set(all.map(t=>t.xd.slice(0,4)))].sort();
@@ -226,11 +261,11 @@ function panel(){const P=$('panel'),A=D.assets[sym];
   return}
  const T=trades(setupI,sym,true).find(t=>t.id===sel);
  if(!T){P.innerHTML='<h2>Trade</h2><div class="hint">Clique num trade no gráfico.</div>';return}
- const q=shares(T.ep,T.sp),pl=q*(T.xp-T.ep);
+ const q=qty(T),pl=q*(T.xp-T.ep);
  P.innerHTML=`<h2>Trade ${T.k<0?'manual':KN[T.k]}${T.removed?'<span class="tag">removido</span>':''}${T.modified?'<span class="tag">alterado</span>':''}${!T.orig?'<span class="tag">adicionado</span>':''}</h2>
  <div class="form"><span>Entrada</span><b>${A.t[T.ei]} · ${fp(T.ep)}</b><span>Stop</span><input id="fSp" value="${fp(T.sp)}">
  ${T.tg!=null?`<span>Alvo original</span><b>${fp(T.tg)}</b>`:''}<span>Saída</span><b id="fXd">${A.t[T.xi]}</b><span>Preço saída</span><input id="fXp" value="${fp(T.xp)}">
- <span>Duração</span><b>${dur(A,T.ei,T.xi)}</b><span>Motivo</span><b>${T.why}</b><span>Quantidade</span><b>${q}</b><span>Resultado</span><b class="${cls(pl)}">${(pl>0?'+':'')+pl.toFixed(0)} USD · ${(pl>0?'+':'')+(100*pl/BANK).toFixed(2)}% da banca</b></div>
+ <span>Duração</span><b>${dur(A,T.ei,T.xi)}</b><span>Motivo</span><b>${T.why}</b><span>Quantidade</span><b>${q}${T.red?' (reduzida: faltou caixa)':''}</b><span>Resultado</span><b class="${cls(pl)}">${(pl>0?'+':'')+pl.toFixed(0)} USD · ${(pl>0?'+':'')+(100*pl/BANK).toFixed(2)}% da banca</b></div>
  <div class="row">${T.removed?'<button id="fRestore">Restaurar</button>':`<button id="fApply">Aplicar preços</button><button id="fRm">Remover</button>`}
  ${T.modified?'<button id="fUndo">Voltar ao original</button>':''}<button id="fClose">Fechar</button></div><div class="hint" id="fErr">${T.removed?'':'Para mudar a saída: arraste a bolinha ● ou clique num candle depois da entrada (o preço é o do clique, dentro da máxima/mínima do candle). Esc fecha.'}</div>`;
  const E=ed(setupI,sym);
@@ -293,7 +328,7 @@ cv.addEventListener('pointerdown',e=>{const r=cv.getBoundingClientRect(),px=e.cl
  drag={x:e.clientX,y:e.clientY,s:view.start,moved:false}});
 cv.addEventListener('pointermove',e=>{const r=cv.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
  if(xdrag){const T=trades(setupI,sym,true).find(t=>t.id===xdrag.id);const[i,p]=exitAt(T,px,py);xdrag.xi=i;xdrag.xp=p;draw();
-  const q=shares(T.ep,T.sp),pl=q*(p-T.ep),A=D.assets[sym];tip.innerHTML=`Saída: <b>${A.t[i]}</b> · ${fp(p)} · ${dur(A,T.ei,i)}<br>Resultado: <b class="${cls(pl)}">${(pl>0?'+':'')+pl.toFixed(0)} USD · ${(pl>0?'+':'')+(100*pl/BANK).toFixed(2)}% da banca</b>`;
+  const q=qty(T),pl=q*(p-T.ep),A=D.assets[sym];tip.innerHTML=`Saída: <b>${A.t[i]}</b> · ${fp(p)} · ${dur(A,T.ei,i)}<br>Resultado: <b class="${cls(pl)}">${(pl>0?'+':'')+pl.toFixed(0)} USD · ${(pl>0?'+':'')+(100*pl/BANK).toFixed(2)}% da banca</b>`;
   tip.style.display='block';tip.style.left=Math.min(px+14,box.clientWidth-tip.offsetWidth)+'px';tip.style.top=Math.max(0,py-50)+'px';cv.style.cursor='grabbing';return}
  if(drag){if(Math.abs(e.clientX-drag.x)>4)drag.moved=true;if(drag.moved){view.start=drag.s-(e.clientX-drag.x)/bw();clamp();tip.style.display='none';draw();return}}
  const i=idxAt(px),A=D.assets[sym];if(i>=0&&i<N()&&px<PW()){hover=i;draw();const t=mode?null:hit(px,py);
