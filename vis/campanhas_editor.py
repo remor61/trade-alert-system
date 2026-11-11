@@ -2,17 +2,18 @@
 Clique num trade para remover/restaurar ou mudar a saída; "Novo trade" cria um trade (clique na entrada e na saída).
 O resultado do ativo, o total dos ativos e a tabela por ano são recalculados na hora com o mesmo sizing do backtest
 (risco mais perto de 100 USD dentro de 85–115, banca 10.000 por ativo). As edições ficam no navegador (localStorage).
-Os trades vêm do backtest com os meses de MONTHS (padrão do editor: ALL, como na otimização com todos os meses).
+Os trades vêm do backtest com os meses de MONTHS (padrão: D, como na otimização com as saídas por Slow Stoch 14/3 e 8/3).
 uso: python vis/campanhas_editor.py [--desde AAAA-MM-DD] [--setups "bvi+ssi+gap:stoch,..."] [TICKER ...]
      -> results/campanhas_editor.html"""
 import os, sys, json
-os.environ.setdefault('MONTHS', 'ALL')
 here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(os.path.dirname(here), 'src'))
 import numpy as np, pandas as pd
 from config import DATA_ROOT, RESULTS, MONTHS
 import campanhas as C
 
-TOP5 = 'bvi+ssi+trapmm+gap:stoch,bvi+ssi+gap:stoch,trap+bvi+ssi+gap:stoch,trap+bvi+ssi+trapmm+gap:stoch,ssi+trapmm+gap:stoch'
+# 5 melhores setups comuns da otimização nos meses D com 14 saídas (10/11/2026)
+TOP5 = ('123+inside+trap+trapmm+gap:stoch95_8,123+inside+trapmm+gap:stoch95_8,123+inside+trap+gap:stoch95_8,'
+        'inside+trap+bvi+trapmm+gap:stoch95_8,123+inside+trap+bvi+trapmm+gap:stoch95_8')
 SYMS = 'AAPL APP AVGO BRK.B GE IBKR ISRG LLY MA MNST MSFT NFLX NTRA NVDA WMT'
 a = sys.argv[1:]; since = '2020-01-01'; setups = TOP5
 if '--desde' in a: k = a.index('--desde'); since = a[k + 1]; del a[k:k + 2]
@@ -53,12 +54,20 @@ for sym in syms:
                        ema=[round(float(v), 4) for v in d['ema'][sl]],
                        k=[None if v != v else round(float(v), 1) for v in d['k'][sl]],
                        kd=[None if v != v else round(float(v), 1) for v in pd.Series(d['k']).rolling(3).mean().values[sl]],
+                       k8=[None if v != v else round(float(v), 1) for v in d['k8'][sl]],
+                       kd8=[None if v != v else round(float(v), 1) for v in pd.Series(d['k8']).rolling(3).mean().values[sl]],
                        sig={str(k): sorted(v) for k, v in sig.items()}, trades=tr)
     print(sym, [len(x) for x in tr])
 
 nm = {'123': '123', 'inside': 'Inside', 'trap': 'Trap', 'bvi': 'BVI', 'ssi': 'SSI', 'trapmm': 'Trap MM50', 'gap': 'Gap'}
-sx = {'topo': 'topo anterior', '2R': '2R', '3R': '3R', 'sinal': 'sinal de venda', 'stoch': 'Stoch 14/3 > 80'}
-data = dict(kinds=C.KINDS, setups=[dict(id=f"{'+'.join(k)}:{e}", nome=' + '.join(nm[x] for x in k) + ' · ' + sx[e], kinds=[C.KINDS.index(x) for x in k])
+sx = {'topo': 'topo anterior', '2R': '2R', '3R': '3R', 'sinal': 'sinal de venda', 'stoch': 'Stoch 14/3 > 80', 'stoch_8': 'Stoch 8/3 > 80'}
+for p_ in ('14', '8'):
+    sx |= {f'stoch85_{p_}': f'Stoch {p_}/3 ≥ 85', f'stoch90_{p_}': f'Stoch {p_}/3 ≥ 90',
+           f'stoch95_{p_}': f'Stoch {p_}/3 ≥ 95 (entrada ≥ 70; senão ≥ 80)', f'stochcx_{p_}': f'Stoch {p_}/3 perde 80 (entrada ≥ 70; senão ≥ 80)'}
+def lv(e):   # níveis extras tracejados no painel do Slow Stoch
+    return {'stoch85': [85], 'stoch90': [90], 'stoch95': [70, 95], 'stochcx': [70]}.get(e.split('_')[0], [])
+data = dict(kinds=C.KINDS, setups=[dict(id=f"{'+'.join(k)}:{e}", nome=' + '.join(nm[x] for x in k) + ' · ' + sx[e], kinds=[C.KINDS.index(x) for x in k],
+                                        k8=e.endswith('_8'), lv=lv(e))
                                     for k, e in SET], syms=syms, assets=assets, months=MONTHS, since=str(since))
 
 HTML = r"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -237,11 +246,12 @@ function draw(){rc();const A=D.assets[sym],a=Math.max(0,Math.floor(view.start)),
  const raw=(hi-lo)/6,m=10**Math.floor(Math.log10(raw)),st=[1,2,5,10].map(x=>x*m).find(x=>x>=raw);
  ctx.strokeStyle=css.grid;ctx.lineWidth=1;ctx.fillStyle=css.muted;for(let v=Math.ceil(lo/st)*st;v<=hi;v+=st){const y=Math.round(yOf(v))+.5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(PW(),y);ctx.stroke();ctx.fillText(v>=100?v.toFixed(0):v.toFixed(2),PW()+6,y+4)}
  let lm=null;for(let i=a;i<=b;i++){const mo=A.t[i].slice(0,7);if(mo!==lm){const mm=+mo.slice(5);if(i>a&&(view.n<160||mm===1||(view.n<500&&mm%3===1))){ctx.fillStyle=css.muted;ctx.fillText(mm===1?mo.slice(0,4):mo.slice(5)+'/'+mo.slice(2,4),xOf(i)-8,H-7)}lm=mo}}
- // painel do Slow Stoch 14/3 (%K e %D 3; a saída 'stoch' do setup acontece com %K > 80)
+ // painel do Slow Stoch do setup (14/3 ou 8/3; %K e %D 3), com 20/80 e os níveis da saída tracejados
+ const S8=D.setups[setupI].k8,KK=S8?A.k8:A.k,KD=S8?A.kd8:A.kd;
  ctx.strokeStyle=css.axis;ctx.beginPath();ctx.moveTo(0,MH+.5);ctx.lineTo(PW(),MH+.5);ctx.stroke();
- ctx.setLineDash([5,4]);ctx.lineWidth=1;ctx.strokeStyle=css.muted;for(const v of [20,80]){const y=Math.round(yK(v))+.5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(PW(),y);ctx.stroke();ctx.fillStyle=css.muted;ctx.fillText(v,PW()+6,y+4)}ctx.setLineDash([]);
- ctx.fillStyle=css.muted;ctx.fillText('Slow Stoch 14/3',6,MH+16);
- for(const[arr,col,w]of[[A.kd,css.muted,1],[A.k,css.ink,1.4]]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();let o2=false;for(let i=a;i<=b;i++){const v=arr[i];if(v==null){o2=false;continue}const x=xOf(i),y=yK(v);o2?ctx.lineTo(x,y):ctx.moveTo(x,y);o2=true}ctx.stroke()}
+ ctx.setLineDash([5,4]);ctx.lineWidth=1;ctx.strokeStyle=css.muted;for(const v of [20,80,...D.setups[setupI].lv]){const y=Math.round(yK(v))+.5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(PW(),y);ctx.stroke();ctx.fillStyle=css.muted;ctx.fillText(v,PW()+6,y+4)}ctx.setLineDash([]);
+ ctx.fillStyle=css.muted;ctx.fillText(S8?'Slow Stoch 8/3':'Slow Stoch 14/3',6,MH+16);
+ for(const[arr,col,w]of[[KD,css.muted,1],[KK,css.ink,1.4]]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();let o2=false;for(let i=a;i<=b;i++){const v=arr[i];if(v==null){o2=false;continue}const x=xOf(i),y=yK(v);o2?ctx.lineTo(x,y):ctx.moveTo(x,y);o2=true}ctx.stroke()}
  for(const[arr,col]of[[A.ma,css.ma],[A.ema,css.ema]]){ctx.strokeStyle=col;ctx.lineWidth=1.6;ctx.beginPath();let on=false;for(let i=a;i<=b;i++){const v=arr[i];if(v==null){on=false;continue}const x=xOf(i),y=yOf(v);on?ctx.lineTo(x,y):ctx.moveTo(x,y);on=true}ctx.stroke()}
  const ks=D.setups[setupI].kinds,cw=Math.max(1,Math.min(14,bwv*.7));
  for(let i=a;i<=b;i++){const x=xOf(i),up=A.c[i]>=A.o[i];const sg=(A.sig[i]||[]).filter(k=>ks.includes(k));const col=sg.length?css['k'+sg[0]]:css.candle;
@@ -256,7 +266,7 @@ function draw(){rc();const A=D.assets[sym],a=Math.max(0,Math.floor(view.start)),
   ctx.strokeStyle=win?css.win:css.loss;ctx.lineWidth=isSel?3.5:2;if(t.modified||!t.orig)ctx.setLineDash([6,3]);ctx.beginPath();ctx.moveTo(xe,ye);ctx.lineTo(xx,yx);ctx.stroke();ctx.setLineDash([]);
   ctx.fillStyle=t.k<0?css.man:css['k'+t.k];ctx.strokeStyle=isSel?css.sel:css.panel;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(xe,ye-7);ctx.lineTo(xe-6,ye+4);ctx.lineTo(xe+6,ye+4);ctx.closePath();ctx.stroke();ctx.fill();
   ctx.fillStyle=win?css.win:css.loss;ctx.beginPath();ctx.arc(xx,yx,isSel?6:4.5,0,7);ctx.stroke();ctx.fill();ctx.globalAlpha=1;
-  if(isSel&&!t.removed){ctx.strokeStyle=css.loss;ctx.globalAlpha=.6;ctx.beginPath();ctx.moveTo(xx,yx);ctx.lineTo(xx,yK(A.k[t.xi]??50));ctx.setLineDash([2,3]);ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1}}
+  if(isSel&&!t.removed){ctx.strokeStyle=css.loss;ctx.globalAlpha=.6;ctx.beginPath();ctx.moveTo(xx,yx);ctx.lineTo(xx,yK(KK[t.xi]??50));ctx.setLineDash([2,3]);ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1}}
  if(draft&&draft.ei!=null){ctx.strokeStyle=css.sel;ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(xOf(draft.ei),TOP);ctx.lineTo(xOf(draft.ei),H-TA);ctx.stroke();ctx.setLineDash([])}
  if(hover!=null&&hover>=a&&hover<=b){ctx.strokeStyle=css.axis;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(Math.round(xOf(hover))+.5,TOP);ctx.lineTo(Math.round(xOf(hover))+.5,H-TA);ctx.stroke()}
  ctx.strokeStyle=css.axis;ctx.beginPath();ctx.moveTo(PW()+.5,TOP);ctx.lineTo(PW()+.5,H-TA);ctx.stroke()}
