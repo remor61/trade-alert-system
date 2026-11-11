@@ -179,7 +179,7 @@ th,td{padding:3px 6px;border-bottom:1px solid var(--grid);text-align:right}th{co
 const D=window.__D,$=id=>document.getElementById(id),cv=$('cv'),ctx=cv.getContext('2d'),box=$('box'),tip=$('tip');
 const KN=['123','Inside','Trap','BVI','SSI','Trap MM50','Gap'];const CAP=10000;let BANK=10000,RISK=100,RLO=85,RHI=115,CART=null;
 function setSizing(){CART=D.setups[setupI].cart;if(CART){BANK=CART.bank;RISK=CART.risk;RLO=CART.lo;RHI=CART.hi}else{BANK=10000;RISK=100;RLO=85;RHI=115}}
-let setupI=0,sym=D.syms[0],sel=null,mode=null,draft=null,hover=null,css={};
+let setupI=0,sym=D.syms[0],sel=null,mode=null,draft=null,hover=null,hoverY=null,css={};
 const view={start:0,n:260};setSizing();
 // ---------- estado das edições (por setup e ativo) ----------
 const KEY='campanhas-editor:'+D.since+':'+D.months;
@@ -313,8 +313,16 @@ function draw(){rc();const A=D.assets[sym],a=Math.max(0,Math.floor(view.start)),
   ctx.fillStyle=win?css.win:css.loss;ctx.beginPath();ctx.arc(xx,yx,isSel?6:4.5,0,7);ctx.stroke();ctx.fill();ctx.globalAlpha=1;
   if(isSel&&!t.removed){ctx.strokeStyle=css.loss;ctx.globalAlpha=.6;ctx.beginPath();ctx.moveTo(xx,yx);ctx.lineTo(xx,yK(KK[t.xi]??50));ctx.setLineDash([2,3]);ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1}}
  if(draft&&draft.ei!=null){ctx.strokeStyle=css.sel;ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(xOf(draft.ei),TOP);ctx.lineTo(xOf(draft.ei),H-TA);ctx.stroke();ctx.setLineDash([])}
- if(hover!=null&&hover>=a&&hover<=b){ctx.strokeStyle=css.axis;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(Math.round(xOf(hover))+.5,TOP);ctx.lineTo(Math.round(xOf(hover))+.5,H-TA);ctx.stroke()}
- ctx.strokeStyle=css.axis;ctx.beginPath();ctx.moveTo(PW()+.5,TOP);ctx.lineTo(PW()+.5,H-TA);ctx.stroke()}
+ ctx.strokeStyle=css.axis;ctx.beginPath();ctx.moveTo(PW()+.5,TOP);ctx.lineTo(PW()+.5,H-TA);ctx.stroke();
+ // mira (como no TradingView): linhas tracejadas no candle e na altura do mouse, preço no eixo da direita e data embaixo
+ if(hover!=null&&hover>=a&&hover<=b){const x=Math.round(xOf(hover))+.5;ctx.strokeStyle=css.muted;ctx.lineWidth=1;ctx.setLineDash([4,4]);
+  ctx.beginPath();ctx.moveTo(x,TOP);ctx.lineTo(x,H-TA);ctx.stroke();
+  const lab=(txt,cx,cy,al)=>{ctx.font='11px system-ui,sans-serif';const w=ctx.measureText(txt).width+10,h=18;let bx=al==='c'?cx-w/2:cx;bx=Math.max(0,Math.min(W-w,bx));
+   ctx.fillStyle=css.ink;ctx.fillRect(bx,cy-h/2,w,h);ctx.fillStyle=css.panel;ctx.fillText(txt,bx+5,cy+4)};
+  if(hoverY!=null&&hoverY>=TOP&&hoverY<=H-TA){const y=Math.round(hoverY)+.5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(PW(),y);ctx.stroke();ctx.setLineDash([]);
+   if(hoverY<MH){const v=pOf(hoverY);lab(v>=1000?v.toFixed(1):v.toFixed(2),PW()+1,hoverY,'l')}
+   else if(hoverY>MH+8){const k=(1-(hoverY-MH-8)/(SH-14))*100;if(k>=0&&k<=100)lab(k.toFixed(1),PW()+1,hoverY,'l')}}
+  ctx.setLineDash([]);lab(A.t[hover],x,H-TA/2,'c')}}
 function hit(px,py){let best=null,bd=10;for(const t of trades(setupI,sym,true)){const x1=xOf(t.ei),y1=yOf(t.ep),x2=xOf(t.xi),y2=yOf(t.xp);
   const dx=x2-x1,dy=y2-y1,L=dx*dx+dy*dy;let u=L?((px-x1)*dx+(py-y1)*dy)/L:0;u=Math.max(0,Math.min(1,u));const d=Math.hypot(px-(x1+u*dx),py-(y1+u*dy));if(d<bd){bd=d;best=t}}return best}
 function idxAt(px){return Math.round(view.start+px/bw()-.5)}
@@ -327,7 +335,7 @@ cv.addEventListener('pointerdown',e=>{const r=cv.getBoundingClientRect(),px=e.cl
  const h=mode?null:hitExit(px,py);if(h){xdrag={id:h.id,ei:h.ei,xi:h.xi,xp:h.xp,x0:h.xi,p0:h.xp};sel=h.id;panel();draw();return}
  drag={x:e.clientX,y:e.clientY,s:view.start,moved:false}});
 cv.addEventListener('pointermove',e=>{const r=cv.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
- if(xdrag){const T=trades(setupI,sym,true).find(t=>t.id===xdrag.id);const[i,p]=exitAt(T,px,py);xdrag.xi=i;xdrag.xp=p;draw();
+ hoverY=py;if(xdrag){const T=trades(setupI,sym,true).find(t=>t.id===xdrag.id);const[i,p]=exitAt(T,px,py);xdrag.xi=i;xdrag.xp=p;hover=i;draw();
   const q=qty(T),pl=q*(p-T.ep),A=D.assets[sym];tip.innerHTML=`Saída: <b>${A.t[i]}</b> · ${fp(p)} · ${dur(A,T.ei,i)}<br>Resultado: <b class="${cls(pl)}">${(pl>0?'+':'')+pl.toFixed(0)} USD · ${(pl>0?'+':'')+(100*pl/BANK).toFixed(2)}% da banca</b>`;
   tip.style.display='block';tip.style.left=Math.min(px+14,box.clientWidth-tip.offsetWidth)+'px';tip.style.top=Math.max(0,py-50)+'px';cv.style.cursor='grabbing';return}
  if(drag){if(Math.abs(e.clientX-drag.x)>4)drag.moved=true;if(drag.moved){view.start=drag.s-(e.clientX-drag.x)/bw();clamp();tip.style.display='none';draw();return}}
@@ -336,7 +344,7 @@ cv.addEventListener('pointermove',e=>{const r=cv.getBoundingClientRect(),px=e.cl
   if(t)h+=`<br>${t.removed?'(removido) ':''}Trade ${t.k<0?'manual':KN[t.k]}: ${A.t[t.ei]} ${fp(t.ep)} → ${A.t[t.xi]} ${fp(t.xp)} · clique para editar`;
   if(mode==='new1')h+='<br><b>Clique para marcar a entrada</b>';if(mode==='new2'||mode==='exit')h+='<br><b>Clique para marcar a saída</b>';
   tip.innerHTML=h;tip.style.display='block';const R=box.getBoundingClientRect();let x=px+14,y=py+14;if(x+tip.offsetWidth>R.width)x=px-tip.offsetWidth-14;if(y+tip.offsetHeight>R.height)y=py-tip.offsetHeight-14;tip.style.left=Math.max(0,x)+'px';tip.style.top=Math.max(0,y)+'px';
-  cv.style.cursor=mode?'crosshair':(hitExit(px,py)?'move':(t?'pointer':(sel?'crosshair':'grab')))}else{hover=null;tip.style.display='none';draw()}});
+  cv.style.cursor=mode?'crosshair':(hitExit(px,py)?'move':(t?'pointer':'crosshair'))}else{hover=null;hoverY=null;tip.style.display='none';draw()}});
 cv.addEventListener('pointerup',e=>{if(xdrag){const T=trades(setupI,sym,true).find(t=>t.id===xdrag.id);if(xdrag.xi!==xdrag.x0||Math.abs(xdrag.xp-xdrag.p0)>1e-9)setExit(T,xdrag.xi,xdrag.xp);xdrag=null;refresh();return}
  const was=drag;drag=null;if(!was||was.moved)return;const r=cv.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,i=idxAt(px),A=D.assets[sym];
  if(i<0||i>=N()||px>=PW())return;
@@ -346,7 +354,7 @@ cv.addEventListener('pointerup',e=>{if(xdrag){const T=trades(setupI,sym,true).fi
  // trade selecionado + clique num candle depois da entrada: a saída vai para ali (preço do clique, limitado à máxima/mínima)
  const T=sel&&trades(setupI,sym,true).find(x=>x.id===sel);if(T&&!T.removed&&i>=T.ei){const[xi,p]=exitAt(T,px,py);setExit(T,xi,p);refresh();return}
  sel=null;refresh()});
-cv.addEventListener('pointerleave',()=>{hover=null;tip.style.display='none';draw()});
+cv.addEventListener('pointerleave',()=>{hover=null;hoverY=null;tip.style.display='none';draw()});
 addEventListener('keydown',e=>{if(e.key==='Escape'){mode=null;draft=null;sel=null;xdrag=null;refresh()}});
 function refresh(){$('bNew').classList.toggle('on',mode==='new1'||mode==='new2');$('mode').textContent=mode==='new1'?'Novo trade: clique no candle de entrada (Esc cancela).':mode==='new2'?'Novo trade: clique no candle de saída (Esc cancela).':(sel?'Trade selecionado: arraste a bolinha ● ou clique num candle depois da entrada para mudar a saída (Esc solta o trade).':'');
  legend();numbers();panel();draw()}
