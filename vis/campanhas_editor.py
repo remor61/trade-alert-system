@@ -50,6 +50,8 @@ for sym in syms:
     assets[sym] = dict(t=[str(x) for x in d['date'][sl]], o=d['o'][sl].round(4).tolist(), h=d['h'][sl].round(4).tolist(),
                        l=d['l'][sl].round(4).tolist(), c=d['c'][sl].round(4).tolist(),
                        ma=[None if v != v else round(v, 4) for v in d['sma'][sl]], start=str(start),
+                       k=[None if v != v else round(float(v), 1) for v in d['k'][sl]],
+                       kd=[None if v != v else round(float(v), 1) for v in pd.Series(d['k']).rolling(3).mean().values[sl]],
                        sig={str(k): sorted(v) for k, v in sig.items()}, trades=tr)
     print(sym, [len(x) for x in tr])
 
@@ -103,7 +105,7 @@ th,td{padding:3px 6px;border-bottom:1px solid var(--grid);text-align:right}th{co
 .tag{display:inline-block;font-size:11px;border:1px solid var(--axis);border-radius:4px;padding:0 5px;margin-left:4px;color:var(--ink2)}
 </style></head><body><div class="wrap">
 <h1>Campanhas · editor de trades</h1>
-<p class="sub">Clique num trade (▲ entrada, ● saída ou a linha) para ver, remover ou mudar a saída. “Novo trade”: clique no candle de entrada e depois no de saída. Tudo é recalculado na hora: ativo, total dos ativos e tabela por ano. Candle colorido = sinal do setup (cor = gatilho). Roda do mouse = zoom; arrastar = mover. As edições ficam salvas neste navegador.</p>
+<p class="sub">Arraste a bolinha ● de saída até o candle e o preço em que você saiu. Ou clique num trade (▲, ● ou a linha) e depois num candle: a saída vai para ali, no preço do clique. No painel do trade dá para remover, restaurar e ajustar stop e preço. “Novo trade”: clique no candle de entrada e depois no de saída. Tudo é recalculado na hora: ativo, total dos ativos e tabela por ano. Candle colorido = sinal do setup (cor = gatilho). Roda do mouse = zoom; arrastar = mover. As edições ficam salvas neste navegador.</p>
 <div class="bar">
  <label>Setup <select id="setup"></select></label>
  <label>Ativo <select id="sym"></select></label>
@@ -209,30 +211,36 @@ function panel(){const P=$('panel'),A=D.assets[sym];
  <div class="form"><span>Entrada</span><b>${A.t[T.ei]} · ${fp(T.ep)}</b><span>Stop</span><input id="fSp" value="${fp(T.sp)}">
  ${T.tg!=null?`<span>Alvo original</span><b>${fp(T.tg)}</b>`:''}<span>Saída</span><b id="fXd">${A.t[T.xi]}</b><span>Preço saída</span><input id="fXp" value="${fp(T.xp)}">
  <span>Motivo</span><b>${T.why}</b><span>Quantidade</span><b>${q}</b><span>Resultado</span><b class="${cls(pl)}">${(pl>0?'+':'')+pl.toFixed(0)} USD · ${(R>0?'+':'')+R.toFixed(2)}R</b></div>
- <div class="row">${T.removed?'<button id="fRestore">Restaurar</button>':`<button id="fApply">Aplicar preços</button><button id="fExit"${mode==='exit'?' class="on"':''}>Mudar saída (clique no candle)</button><button id="fRm">Remover</button>`}
- ${T.modified?'<button id="fUndo">Voltar ao original</button>':''}<button id="fClose">Fechar</button></div><div class="hint" id="fErr">${mode==='exit'?'Clique no candle da nova saída: o preço vira o fechamento dele (dá para editar depois).':''}</div>`;
+ <div class="row">${T.removed?'<button id="fRestore">Restaurar</button>':`<button id="fApply">Aplicar preços</button><button id="fRm">Remover</button>`}
+ ${T.modified?'<button id="fUndo">Voltar ao original</button>':''}<button id="fClose">Fechar</button></div><div class="hint" id="fErr">${T.removed?'':'Para mudar a saída: arraste a bolinha ● ou clique num candle depois da entrada (o preço é o do clique, dentro da máxima/mínima do candle). Esc fecha.'}</div>`;
  const E=ed(setupI,sym);
  $('fClose').onclick=()=>{sel=null;mode=null;refresh()};
  if(T.removed){$('fRestore').onclick=()=>{delete E.rm[T.id];save();refresh()};return}
  $('fRm').onclick=()=>{if(T.orig)E.rm[T.id]=1;else E.add.splice(+T.id.slice(1),1);if(!T.orig)sel=null;save();mode=null;refresh()};
- $('fExit').onclick=()=>{mode=mode==='exit'?null:'exit';refresh()};
  $('fApply').onclick=()=>{const sp=+$('fSp').value,xp=+$('fXp').value;if(!(sp>0&&xp>0)){$('fErr').textContent='Preços inválidos.';return}if(sp>=T.ep){$('fErr').textContent='O stop precisa ficar abaixo da entrada.';return}
   if(T.orig){E.mod[T.id]=Object.assign(E.mod[T.id]||{},{sp,xp})}else{Object.assign(E.add[+T.id.slice(1)],{sp,xp})}save();refresh()};
  if($('fUndo'))$('fUndo').onclick=()=>{delete E.mod[T.id];save();refresh()}}
 // ---------- gráfico ----------
 function rc(){const s=getComputedStyle(document.documentElement);['surface','panel','ink','ink2','muted','grid','axis','candle','win','loss','ma','sel','man','k0','k1','k2','k3','k4','k5','k6'].forEach(k=>css[k]=s.getPropertyValue('--'+k).trim())}
-let W=0,H=0,AX=62;const TOP=10,BOT=24;
-function size(){const r=devicePixelRatio||1;W=box.clientWidth;H=Math.max(360,Math.min(innerHeight-300,760));cv.width=W*r;cv.height=H*r;cv.style.height=H+'px';ctx.setTransform(r,0,0,r,0,0);AX=W<600?50:62}
+let W=0,H=0,AX=62,MH=0,SH=0;const TOP=10,TA=22;
+function size(){const r=devicePixelRatio||1;W=box.clientWidth;H=Math.max(440,Math.min(innerHeight-260,880));SH=Math.round(Math.max(90,Math.min(150,H*.2)));MH=H-SH-TA;cv.width=W*r;cv.height=H*r;cv.style.height=H+'px';ctx.setTransform(r,0,0,r,0,0);AX=W<600?50:62}
 const PW=()=>W-AX,N=()=>D.assets[sym].t.length,bw=()=>PW()/view.n,xOf=i=>(i-view.start+.5)*bw();let lo,hi;
 function clamp(){view.n=Math.max(25,Math.min(N()+10,view.n));view.start=Math.max(-5,Math.min(N()-view.n*.3,view.start))}
 function fitView(){view.n=260;view.start=Math.max(0,N()-260);clamp()}
-const yOf=p=>TOP+(H-TOP-BOT)*(1-(p-lo)/(hi-lo));
+const yOf=p=>TOP+(MH-TOP-8)*(1-(p-lo)/(hi-lo)),pOf=y=>lo+(1-(y-TOP)/(MH-TOP-8))*(hi-lo),yK=k=>MH+8+(SH-14)*(1-k/100);
+let xdrag=null;   // arrasto da saída: {id, ei, xi, xp}
+const eff=t=>xdrag&&t.id===xdrag.id?Object.assign({},t,{xi:xdrag.xi,xp:xdrag.xp}):t;
 function draw(){rc();const A=D.assets[sym],a=Math.max(0,Math.floor(view.start)),b=Math.min(N()-1,Math.ceil(view.start+view.n)),bwv=bw();
  lo=1/0;hi=-1/0;for(let i=a;i<=b;i++){lo=Math.min(lo,A.l[i]);hi=Math.max(hi,A.h[i])}const pd=(hi-lo)*.06||1;lo-=pd;hi+=pd;
  ctx.fillStyle=css.panel;ctx.fillRect(0,0,W,H);ctx.font='11px system-ui,sans-serif';
  const raw=(hi-lo)/6,m=10**Math.floor(Math.log10(raw)),st=[1,2,5,10].map(x=>x*m).find(x=>x>=raw);
  ctx.strokeStyle=css.grid;ctx.lineWidth=1;ctx.fillStyle=css.muted;for(let v=Math.ceil(lo/st)*st;v<=hi;v+=st){const y=Math.round(yOf(v))+.5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(PW(),y);ctx.stroke();ctx.fillText(v>=100?v.toFixed(0):v.toFixed(2),PW()+6,y+4)}
  let lm=null;for(let i=a;i<=b;i++){const mo=A.t[i].slice(0,7);if(mo!==lm){const mm=+mo.slice(5);if(i>a&&(view.n<160||mm===1||(view.n<500&&mm%3===1))){ctx.fillStyle=css.muted;ctx.fillText(mm===1?mo.slice(0,4):mo.slice(5)+'/'+mo.slice(2,4),xOf(i)-8,H-7)}lm=mo}}
+ // painel do Slow Stoch 14/3 (%K e %D 3; a saída 'stoch' do setup acontece com %K > 80)
+ ctx.strokeStyle=css.axis;ctx.beginPath();ctx.moveTo(0,MH+.5);ctx.lineTo(PW(),MH+.5);ctx.stroke();
+ ctx.setLineDash([4,3]);ctx.strokeStyle=css.grid;for(const v of [20,80]){const y=Math.round(yK(v))+.5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(PW(),y);ctx.stroke();ctx.fillStyle=css.muted;ctx.fillText(v,PW()+6,y+4)}ctx.setLineDash([]);
+ ctx.fillStyle=css.muted;ctx.fillText('Slow Stoch 14/3',6,MH+16);
+ for(const[arr,col,w]of[[A.kd,css.muted,1],[A.k,css.ink,1.4]]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();let o2=false;for(let i=a;i<=b;i++){const v=arr[i];if(v==null){o2=false;continue}const x=xOf(i),y=yK(v);o2?ctx.lineTo(x,y):ctx.moveTo(x,y);o2=true}ctx.stroke()}
  ctx.strokeStyle=css.ma;ctx.lineWidth=1.4;ctx.beginPath();let on=false;for(let i=a;i<=b;i++){const v=A.ma[i];if(v==null){on=false;continue}const x=xOf(i),y=yOf(v);on?ctx.lineTo(x,y):ctx.moveTo(x,y);on=true}ctx.stroke();
  const ks=D.setups[setupI].kinds,cw=Math.max(1,Math.min(14,bwv*.7));
  for(let i=a;i<=b;i++){const x=xOf(i),up=A.c[i]>=A.o[i];const sg=(A.sig[i]||[]).filter(k=>ks.includes(k));const col=sg.length?css['k'+sg[0]]:css.candle;
@@ -240,40 +248,51 @@ function draw(){rc();const A=D.assets[sym],a=Math.max(0,Math.floor(view.start)),
   const y1=yOf(Math.max(A.o[i],A.c[i])),y2=yOf(Math.min(A.o[i],A.c[i])),hh=Math.max(1,y2-y1);
   if(bwv>2.5){if(up&&!sg.length){ctx.fillStyle=css.panel;ctx.fillRect(x-cw/2,y1,cw,hh);ctx.strokeRect(x-cw/2+.5,y1+.5,cw-1,Math.max(0,hh-1))}else{ctx.fillStyle=col;ctx.fillRect(x-cw/2,y1,cw,hh)}}
   if(sg.length>1&&bwv>=7){ctx.fillStyle=css.ink2;ctx.textAlign='center';ctx.fillText(sg.map(k=>KN[k][0]).join(''),x,yOf(A.h[i])-4);ctx.textAlign='left'}}
- for(const t of trades(setupI,sym,true)){if(t.xi<a-1||t.ei>b+1)continue;const xe=xOf(t.ei),xx=xOf(t.xi),ye=yOf(t.ep),yx=yOf(t.xp),win=t.xp>t.ep,isSel=t.id===sel;
+ for(const t0 of trades(setupI,sym,true)){const t=eff(t0);if(t.xi<a-1||t.ei>b+1)continue;const xe=xOf(t.ei),xx=xOf(t.xi),ye=yOf(t.ep),yx=yOf(t.xp),win=t.xp>t.ep,isSel=t.id===sel;
   ctx.globalAlpha=t.removed?.25:1;
   if(isSel){ctx.setLineDash([4,3]);ctx.lineWidth=1;ctx.strokeStyle=css.loss;ctx.beginPath();ctx.moveTo(xe,yOf(t.sp));ctx.lineTo(xx,yOf(t.sp));ctx.stroke();
    if(t.tg!=null){ctx.strokeStyle=css.win;ctx.beginPath();ctx.moveTo(xe,yOf(t.tg));ctx.lineTo(xx,yOf(t.tg));ctx.stroke()}ctx.setLineDash([])}
   ctx.strokeStyle=win?css.win:css.loss;ctx.lineWidth=isSel?3.5:2;if(t.modified||!t.orig)ctx.setLineDash([6,3]);ctx.beginPath();ctx.moveTo(xe,ye);ctx.lineTo(xx,yx);ctx.stroke();ctx.setLineDash([]);
   ctx.fillStyle=t.k<0?css.man:css['k'+t.k];ctx.strokeStyle=isSel?css.sel:css.panel;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(xe,ye-7);ctx.lineTo(xe-6,ye+4);ctx.lineTo(xe+6,ye+4);ctx.closePath();ctx.stroke();ctx.fill();
-  ctx.fillStyle=win?css.win:css.loss;ctx.beginPath();ctx.arc(xx,yx,4.5,0,7);ctx.stroke();ctx.fill();ctx.globalAlpha=1}
- if(draft&&draft.ei!=null){ctx.strokeStyle=css.sel;ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(xOf(draft.ei),TOP);ctx.lineTo(xOf(draft.ei),H-BOT);ctx.stroke();ctx.setLineDash([])}
- if(hover!=null&&hover>=a&&hover<=b){ctx.strokeStyle=css.axis;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(Math.round(xOf(hover))+.5,TOP);ctx.lineTo(Math.round(xOf(hover))+.5,H-BOT);ctx.stroke()}
- ctx.strokeStyle=css.axis;ctx.beginPath();ctx.moveTo(PW()+.5,TOP);ctx.lineTo(PW()+.5,H-BOT);ctx.stroke()}
+  ctx.fillStyle=win?css.win:css.loss;ctx.beginPath();ctx.arc(xx,yx,isSel?6:4.5,0,7);ctx.stroke();ctx.fill();ctx.globalAlpha=1;
+  if(isSel&&!t.removed){ctx.strokeStyle=css.loss;ctx.globalAlpha=.6;ctx.beginPath();ctx.moveTo(xx,yx);ctx.lineTo(xx,yK(A.k[t.xi]??50));ctx.setLineDash([2,3]);ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1}}
+ if(draft&&draft.ei!=null){ctx.strokeStyle=css.sel;ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(xOf(draft.ei),TOP);ctx.lineTo(xOf(draft.ei),H-TA);ctx.stroke();ctx.setLineDash([])}
+ if(hover!=null&&hover>=a&&hover<=b){ctx.strokeStyle=css.axis;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(Math.round(xOf(hover))+.5,TOP);ctx.lineTo(Math.round(xOf(hover))+.5,H-TA);ctx.stroke()}
+ ctx.strokeStyle=css.axis;ctx.beginPath();ctx.moveTo(PW()+.5,TOP);ctx.lineTo(PW()+.5,H-TA);ctx.stroke()}
 function hit(px,py){let best=null,bd=10;for(const t of trades(setupI,sym,true)){const x1=xOf(t.ei),y1=yOf(t.ep),x2=xOf(t.xi),y2=yOf(t.xp);
   const dx=x2-x1,dy=y2-y1,L=dx*dx+dy*dy;let u=L?((px-x1)*dx+(py-y1)*dy)/L:0;u=Math.max(0,Math.min(1,u));const d=Math.hypot(px-(x1+u*dx),py-(y1+u*dy));if(d<bd){bd=d;best=t}}return best}
 function idxAt(px){return Math.round(view.start+px/bw()-.5)}
+function hitExit(px,py){let best=null,bd=10;for(const t of trades(setupI,sym,false)){const d=Math.hypot(px-xOf(t.xi),py-yOf(t.xp));if(d<bd){bd=d;best=t}}return best}
+function setExit(T,xi,xp){const E=ed(setupI,sym);xp=Math.round(xp*100)/100;if(T.orig)E.mod[T.id]=Object.assign(E.mod[T.id]||{},{xi,xp});else Object.assign(E.add[+T.id.slice(1)],{xi,xp});save()}
+function exitAt(T,px,py){const A=D.assets[sym];const i=Math.max(T.ei,Math.min(N()-1,idxAt(px)));const p=Math.max(A.l[i],Math.min(A.h[i],py<MH?pOf(py):A.c[i]));return[i,p]}
 let drag=null;
 cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect(),fx=Math.min(1,(e.clientX-r.left)/PW()),i=view.start+fx*view.n;view.n*=e.deltaY>0?1.15:1/1.15;view.start=i-fx*view.n;clamp();draw()},{passive:false});
-cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,s:view.start,moved:false};cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointerdown',e=>{const r=cv.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;cv.setPointerCapture(e.pointerId);
+ const h=mode?null:hitExit(px,py);if(h){xdrag={id:h.id,ei:h.ei,xi:h.xi,xp:h.xp,x0:h.xi,p0:h.xp};sel=h.id;panel();draw();return}
+ drag={x:e.clientX,y:e.clientY,s:view.start,moved:false}});
 cv.addEventListener('pointermove',e=>{const r=cv.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
+ if(xdrag){const T=trades(setupI,sym,true).find(t=>t.id===xdrag.id);const[i,p]=exitAt(T,px,py);xdrag.xi=i;xdrag.xp=p;draw();
+  const q=shares(T.ep,T.sp),pl=q*(p-T.ep),A=D.assets[sym];tip.innerHTML=`Saída: <b>${A.t[i]}</b> · ${fp(p)}<br>Resultado: <b class="${cls(pl)}">${(pl>0?'+':'')+pl.toFixed(0)} USD · ${((p-T.ep)/(T.ep-T.sp)).toFixed(2)}R</b>`;
+  tip.style.display='block';tip.style.left=Math.min(px+14,box.clientWidth-tip.offsetWidth)+'px';tip.style.top=Math.max(0,py-50)+'px';cv.style.cursor='grabbing';return}
  if(drag){if(Math.abs(e.clientX-drag.x)>4)drag.moved=true;if(drag.moved){view.start=drag.s-(e.clientX-drag.x)/bw();clamp();tip.style.display='none';draw();return}}
  const i=idxAt(px),A=D.assets[sym];if(i>=0&&i<N()&&px<PW()){hover=i;draw();const t=mode?null:hit(px,py);
   let h=`<b>${A.t[i]}</b><br>A ${fp(A.o[i])} · M ${fp(A.h[i])} · m ${fp(A.l[i])} · F ${fp(A.c[i])}`;const sg=(A.sig[i]||[]).filter(k=>D.setups[setupI].kinds.includes(k));if(sg.length)h+='<br>Sinal: '+sg.map(k=>KN[k]).join(' · ');
   if(t)h+=`<br>${t.removed?'(removido) ':''}Trade ${t.k<0?'manual':KN[t.k]}: ${A.t[t.ei]} ${fp(t.ep)} → ${A.t[t.xi]} ${fp(t.xp)} · clique para editar`;
   if(mode==='new1')h+='<br><b>Clique para marcar a entrada</b>';if(mode==='new2'||mode==='exit')h+='<br><b>Clique para marcar a saída</b>';
   tip.innerHTML=h;tip.style.display='block';const R=box.getBoundingClientRect();let x=px+14,y=py+14;if(x+tip.offsetWidth>R.width)x=px-tip.offsetWidth-14;if(y+tip.offsetHeight>R.height)y=py-tip.offsetHeight-14;tip.style.left=Math.max(0,x)+'px';tip.style.top=Math.max(0,y)+'px';
-  cv.style.cursor=mode?'crosshair':(t?'pointer':'grab')}else{hover=null;tip.style.display='none';draw()}});
-cv.addEventListener('pointerup',e=>{const was=drag;drag=null;if(!was||was.moved)return;const r=cv.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,i=idxAt(px),A=D.assets[sym];
+  cv.style.cursor=mode?'crosshair':(hitExit(px,py)?'move':(t?'pointer':(sel?'crosshair':'grab')))}else{hover=null;tip.style.display='none';draw()}});
+cv.addEventListener('pointerup',e=>{if(xdrag){const T=trades(setupI,sym,true).find(t=>t.id===xdrag.id);if(xdrag.xi!==xdrag.x0||Math.abs(xdrag.xp-xdrag.p0)>1e-9)setExit(T,xdrag.xi,xdrag.xp);xdrag=null;refresh();return}
+ const was=drag;drag=null;if(!was||was.moved)return;const r=cv.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,i=idxAt(px),A=D.assets[sym];
  if(i<0||i>=N()||px>=PW())return;
  if(mode==='new1'){draft={ei:i,ep:A.c[i],sp:A.l[i]};mode='new2';refresh();return}
  if(mode==='new2'){if(i<=draft.ei)return;draft.xi=i;draft.xp=A.c[i];refresh();return}
- if(mode==='exit'){const T=trades(setupI,sym,true).find(t=>t.id===sel);if(!T||i<T.ei)return;const E=ed(setupI,sym);
-  if(T.orig)E.mod[T.id]=Object.assign(E.mod[T.id]||{},{xi:i,xp:A.c[i]});else Object.assign(E.add[+T.id.slice(1)],{xi:i,xp:A.c[i]});save();mode=null;refresh();return}
- const t=hit(px,py);sel=t?t.id:null;refresh()});
+ const t=hit(px,py);if(t){sel=t.id;refresh();return}
+ // trade selecionado + clique num candle depois da entrada: a saída vai para ali (preço do clique, limitado à máxima/mínima)
+ const T=sel&&trades(setupI,sym,true).find(x=>x.id===sel);if(T&&!T.removed&&i>=T.ei){const[xi,p]=exitAt(T,px,py);setExit(T,xi,p);refresh();return}
+ sel=null;refresh()});
 cv.addEventListener('pointerleave',()=>{hover=null;tip.style.display='none';draw()});
-addEventListener('keydown',e=>{if(e.key==='Escape'){mode=null;draft=null;refresh()}});
-function refresh(){$('bNew').classList.toggle('on',mode==='new1'||mode==='new2');$('mode').textContent=mode==='new1'?'Novo trade: clique no candle de entrada (Esc cancela).':mode==='new2'?'Novo trade: clique no candle de saída (Esc cancela).':mode==='exit'?'Mudar saída: clique no candle da nova saída (Esc cancela).':'';
+addEventListener('keydown',e=>{if(e.key==='Escape'){mode=null;draft=null;sel=null;xdrag=null;refresh()}});
+function refresh(){$('bNew').classList.toggle('on',mode==='new1'||mode==='new2');$('mode').textContent=mode==='new1'?'Novo trade: clique no candle de entrada (Esc cancela).':mode==='new2'?'Novo trade: clique no candle de saída (Esc cancela).':(sel?'Trade selecionado: arraste a bolinha ● ou clique num candle depois da entrada para mudar a saída (Esc solta o trade).':'');
  legend();numbers();panel();draw()}
 addEventListener('resize',()=>{size();draw()});matchMedia('(prefers-color-scheme: dark)').addEventListener('change',draw);
 size();fitView();refresh();
