@@ -12,6 +12,12 @@ Gatilhos (compra por ordem stop 1 tick acima do preço de gatilho; tick = min(0,
           stop na mínima do candle que fechou o gap conhecida até a entrada (candle de baixa: a abertura)
 Saídas (cada teste roda com todas): topo (último topo diário acima da entrada, senão 2R), 2R, 3R,
   sinal (qualquer gatilho de venda espelhado formado depois da entrada), stoch (Slow Stoch 14/3 %K > 80 no fechamento).
+  Variantes do Slow Stoch (%K no fechamento; sufixo _14 = 14/3, _8 = 8/3; "na entrada" = %K do último candle fechado antes dela):
+    stoch / stoch_8   %K > 80
+    stoch85_*         %K >= 85        stoch90_*   %K >= 90
+    stoch95_*         entrada com %K >= 70: sai com %K >= 95; entrada com %K < 70: sai com %K >= 80
+    stochcx_*         entrada com %K >= 70: sai quando o %K, depois de ter ficado >= 80 (vale o da entrada), fecha abaixo de 80;
+                      entrada com %K < 70: sai com %K >= 80
   O stop vale sempre; saída por tempo após 260 pregões. Uma posição por vez por ativo; entradas só nos meses D.
 uso: python src/campanhas.py [--desde AAAA-MM-DD] [TICKER ...]   (sem tickers = todos de data/)"""
 import os, sys, glob, numpy as np, pandas as pd
@@ -21,7 +27,8 @@ from split import is_dev
 from sizing import shares
 
 KINDS = ['123', 'inside', 'trap', 'bvi', 'ssi', 'trapmm', 'gap']
-EXITS = ['topo', '2R', '3R', 'sinal', 'stoch']
+EXITS = ['topo', '2R', '3R', 'sinal', 'stoch', 'stoch_8', 'stoch85_14', 'stoch85_8', 'stoch90_14', 'stoch90_8',
+         'stoch95_14', 'stoch95_8', 'stochcx_14', 'stochcx_8']
 NWHITE, SHADOW, TRAPLB, GAPWAIT, MAXBARS = 3, 0.5, 50, 1, 260   # GAPWAIT = 1: o gap fecha no candle que abriu abaixo
 BANK = 10_000
 # CAMP_GAP=pior: limite pessimista do gap (a mínima do dia sempre veio depois da entrada: stop na abertura,
@@ -43,8 +50,9 @@ def prep(df):
     d['sma'] = sma
     d['trend'] = np.r_[[False] * 4, sma[4:] > sma[:-4]]
     d['ema'] = c.ewm(span=8, adjust=False).mean().values
-    ll, hh = df.l.rolling(14).min(), df.h.rolling(14).max()
-    d['k'] = (100 * (df.c - ll) / (hh - ll)).rolling(3).mean().values
+    for n_, key in ((14, 'k'), (8, 'k8')):
+        ll, hh = df.l.rolling(n_).min(), df.h.rolling(n_).max()
+        d[key] = (100 * (df.c - ll) / (hh - ll)).rolling(3).mean().values
     d['date'] = pd.to_datetime(df.t, unit='s').dt.date.values
     d['h1'] = {}
     f = os.path.join(DATA_ROOT, df.attrs.get('sym', ''), INTRA or 'h1.csv')
@@ -160,8 +168,24 @@ def sim(d, e, px, st, tg, exit_kind, sells_by_bar, hk=None):
     if c[e] <= st: return e, st, 'stop'
     return sim_after(d, e, st, tg, exit_kind, sells_by_bar)
 
+def stoch_rule(d, e, exit_kind):
+    """saída pelo Slow Stoch: (série %K, função (j, armado) -> (sai?, armado)) ou None"""
+    if not exit_kind.startswith('stoch'): return None
+    name, _, per = exit_kind.partition('_')
+    k = d['k8'] if per == '8' else d['k']; k0 = k[e - 1]
+    if name == 'stoch': return lambda j, a: (k[j] > 80, a)
+    if name in ('stoch85', 'stoch90'):
+        lv = float(name[5:]); return lambda j, a: (k[j] >= lv, a)
+    if not k0 >= 70: return lambda j, a: (k[j] >= 80, a)
+    if name == 'stoch95': return lambda j, a: (k[j] >= 95, a)
+    # stochcx: arma com %K >= 80 (na entrada ou depois) e sai no primeiro fechamento abaixo de 80
+    return lambda j, a: (a and k[j] < 80, a or k[j] >= 80)
+
 def sim_after(d, e, st, tg, exit_kind, sells_by_bar):
-    o, h, l, c, k = d['o'], d['h'], d['l'], d['c'], d['k']; n = len(c)
+    o, h, l, c = d['o'], d['h'], d['l'], d['c']; n = len(c)
+    rule = stoch_rule(d, e, exit_kind)
+    kk = d['k8'] if exit_kind.endswith('_8') else d['k']
+    armed = bool(kk[e - 1] >= 80 or kk[e] >= 80)
     for j in range(e + 1, n):
         if j - e > MAXBARS: return j - 1, c[j - 1], 'tempo'
         down = st
@@ -173,7 +197,9 @@ def sim_after(d, e, st, tg, exit_kind, sells_by_bar):
         for p, kind in (((l[j], 'L'), (h[j], 'H')) if c[j] >= o[j] else ((h[j], 'H'), (l[j], 'L'))):
             if kind == 'L' and p <= down: return j, down, 'stop' if down == st else 'sinal'
             if kind == 'H' and tg is not None and p >= tg: return j, tg, 'alvo'
-        if exit_kind == 'stoch' and k[j] > 80: return j, c[j], 'stoch'
+        if rule is not None:
+            out, armed = rule(j, armed)
+            if out: return j, c[j], 'stoch'
     return None
 
 def stats(T, start, end):
