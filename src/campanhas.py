@@ -19,7 +19,8 @@ Saídas (cada teste roda com todas): topo (último topo diário acima da entrada
     stoch95_*         entrada com %K >= 70: sai com %K >= 95; entrada com %K < 70: sai com %K >= 80
     stochcx_*         entrada com %K >= 70: sai quando o %K, depois de ter ficado >= 80 (vale o da entrada), fecha abaixo de 80;
                       entrada com %K < 70: sai com %K >= 80
-  O stop vale sempre; saída por tempo após 260 pregões. Uma posição por vez por ativo; entradas só nos meses D.
+  O stop vale sempre e sai no preço exato do stop; se o candle abre abaixo dele (pulou o preço), sai no fechamento desse
+  candle (vale também para o stop da saída por sinal). Saída por tempo após 260 pregões. Uma posição por vez por ativo; entradas só nos meses D.
 uso: python src/campanhas.py [--desde AAAA-MM-DD] [TICKER ...]   (sem tickers = todos de data/)"""
 import os, sys, glob, numpy as np, pandas as pd
 from concurrent.futures import ProcessPoolExecutor
@@ -207,7 +208,7 @@ def sim_after(d, e, st, tg, exit_kind, sells_by_bar):
         if exit_kind == 'sinal':
             act = [g for s, g in sells_by_bar.get(j, []) if s >= e]
             if act: down = max(down, max(act))
-        if o[j] <= down: return j, o[j], 'stop' if down == st else 'sinal'
+        if o[j] <= down: return j, c[j], 'stop' if down == st else 'sinal'   # pulou o stop: sai no fechamento
         if tg is not None and o[j] >= tg: return j, o[j], 'alvo'
         for p, kind in (((l[j], 'L'), (h[j], 'H')) if c[j] >= o[j] else ((h[j], 'H'), (l[j], 'L'))):
             if kind == 'L' and p <= down: return j, down, 'stop' if down == st else 'sinal'
