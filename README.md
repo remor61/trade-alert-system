@@ -84,7 +84,8 @@ Estratégia própria, sem relação com o setup Slow Stoch. Só compras, tudo no
   4. **Barra vermelha ignorada**: único candle vermelho depois de pelo menos 3 brancos; gatilho na máxima dele, que precisa estar acima da MME8; stop na mínima.
   5. **Sombra superior ignorada**: sombra superior ≥ 50% da amplitude do candle; gatilho na máxima, acima da MME8; stop na mínima.
   6. **Trap na MM50**: mínima toca ou fura a MM50 e o candle fecha acima dela (sombra inferior), vindo de fechamento acima; gatilho na máxima; stop na mínima.
-  7. **Gap de compra**: abertura abaixo da mínima anterior; compra quando o preço volta à mínima anterior + 1 tick no próprio candle do gap (o que abriu abaixo); stop na mínima do candle que fechou o gap, conhecida até a entrada (candle de baixa: a abertura).
+  7. **Gap de compra**: abertura abaixo da mínima anterior; compra quando o preço volta à mínima anterior + 1 tick no próprio candle do gap (o que abriu abaixo); stop na mínima do último pivô de baixa (fundo de 3 candles, confirmado antes da entrada) que esteja abaixo da mínima do candle da entrada (desde 11/11/2026; antes: mínima do candle do gap conhecida até a entrada).
+  - **Preço do stop** (todos os gatilhos, desde 11/11/2026): sai no preço exato do stop; se o candle abre abaixo dele (pulou o preço), sai no fechamento desse candle (antes: na abertura). Vale também para o stop da saída por sinal. ~18% dos stops são pulados.
 - **Saídas** (cada teste roda com todas): topo anterior (último topo diário acima da entrada; sem topo, 2R), 2R, 3R, sinal de venda (qualquer gatilho espelhado formado depois da entrada) e Slow Stoch 14/3 com %K > 80 no fechamento. O stop vale sempre; saída por tempo após 260 pregões.
 - **Variantes do Slow Stoch** (14/3 e 8/3, %K no fechamento; o %K "na entrada" é o do último candle fechado antes dela):
   - `stoch` (14/3) e `stoch_8`: %K > 80.
@@ -93,7 +94,7 @@ Estratégia própria, sem relação com o setup Slow Stoch. Só compras, tudo no
   - `stochcx_*`: entrada com %K ≥ 70 sai no primeiro fechamento abaixo de 80 depois de o %K ter ficado ≥ 80 (vale o da entrada); entrada com %K < 70 sai com %K ≥ 80.
   - Otimização nos meses D (10/11/2026; 15 ativos desde 2020, 127 combinações × 14 saídas, bancas somadas). Melhor setup comum: 123 + Inside + Trap + Trap MM50 + Gap com `stoch95_8`, +581% (15 de 15 ativos positivos, 949 trades, DD combinado 42,9%). Antes das variantes, o melhor era Inside + Trap + SSI + Trap MM50 + Gap com 3R, +397%. O melhor sem gap é 123 + Inside + Trap + BVI + Trap MM50 com `stoch95_8`, +338%. A `stoch95_8` lidera os 12 primeiros e é a saída do melhor setup em 5 dos 15 ativos. Escolher entre 1.778 combinações superestima o resultado.
 - **Execução**: uma posição por vez por ativo; com posição aberta, novos sinais são ignorados. Banca independente por ativo.
-- **Gap e dado diário**: o stop do gap fica muito perto da entrada (~0,4–0,7% do preço, mediana) e o resultado depende da ordem dos preços dentro do dia. Na convenção do repositório (candle de alta: abertura → mínima → máxima → fechamento) o gap é o melhor gatilho; no limite pessimista (`CAMP_GAP=pior`: a mínima sempre veio depois da entrada) é o pior. Por isso o teste "todos sem gap" existe à parte. `CAMP_GAP=1h` ou `15m` resolve o dia da entrada com barras intradiárias (`data/<TICKER>/h1.csv`, desde jan/2023; `m15.csv`, desde fev/2026); o sufixo `_pior` dá o limite pessimista dentro da barra. Nos 15 ativos do estudo, com o gap fechando no próprio candle: 1h desde 2023 +86% a +157% (pior dentro da hora −16% a −94%); 15 min desde fev/2026 +12% a +23% (pior dentro da barra −8% a +5%). A vantagem do gap existe, mas é bem menor do que o diário sugere e a amostra intradiária ainda é curta.
+- **Gap e dado diário** (estudo feito com o stop antigo do gap): o stop do gap ficava muito perto da entrada (~0,4–0,7% do preço, mediana) e o resultado depende da ordem dos preços dentro do dia. Na convenção do repositório (candle de alta: abertura → mínima → máxima → fechamento) o gap é o melhor gatilho; no limite pessimista (`CAMP_GAP=pior`: a mínima sempre veio depois da entrada) é o pior. Por isso o teste "todos sem gap" existe à parte. `CAMP_GAP=1h` ou `15m` resolve o dia da entrada com barras intradiárias (`data/<TICKER>/h1.csv`, desde jan/2023; `m15.csv`, desde fev/2026); o sufixo `_pior` dá o limite pessimista dentro da barra. Nos 15 ativos do estudo, com o gap fechando no próprio candle: 1h desde 2023 +86% a +157% (pior dentro da hora −16% a −94%); 15 min desde fev/2026 +12% a +23% (pior dentro da barra −8% a +5%). A vantagem do gap existe, mas é bem menor do que o diário sugere e a amostra intradiária ainda é curta.
 - Rodar: `python src/campanhas.py [--desde AAAA-MM-DD] [TICKER ...]` grava `results/campanhas_*.csv`.
 - **Carteira com banca única** (`src/carteira.py`, 11/11/2026). Os backtests acima usam uma banca de 10.000 por ativo. Aqui uma só banca de 10.000 USD atende os 15 ativos, sem alavancagem:
   - Caixa = 10.000 + lucro realizado − valor das posições abertas. O risco por trade não cresce com a banca.
@@ -126,6 +127,16 @@ Estratégia própria, sem relação com o setup Slow Stoch. Só compras, tudo no
     | 20k risco 100 | +170%, DD 16,6% | Trap + BVI + Trap MM50 + Gap, `stoch95_8`: +188%, DD 15,5% | 82% → 70% | 160% → 167% |
 
     Sem redução, o combinado típico piora (só ~1/3 das combinações melhora) e o DD sobe um pouco; o topo melhora porque o resultado fica mais sensível a quais sinais entram (mais dispersão), não porque a regra seja melhor. Na varredura de risco sem redução, riscos vizinhos variam ±50 pontos (10k: 284% em 90, 356% em 100, 311% em 110), sinal de dependência de caminho.
+  - **Depois das regras novas de stop** (stop do gap no pivô de baixa e stop pulado no fechamento; 11/11/2026). Carteira com redução, meses D. As tabelas acima são das regras antigas (cópia em `results/antes_stop_pivo/`):
+
+    | Banca / sizing | Melhor setup | Retorno | Lucro | % ao ano | DD máx | Trades | Melhor sem gap |
+    |---|---|---|---|---|---|---|---|
+    | 10k risco 100 | BVI + SSI + Trap MM50 + Gap, `stoch95_8` | +210% | 20.967 USD | 30,6% | 21,7% | 464 | 123 + Trap + Trap MM50, `stoch95_8`: +197%, DD 27,4% |
+    | 10k risco 50 | Inside + Trap + BVI + Trap MM50 + Gap, `stoch95_8` | +182% | 18.145 USD | 26,5% | 16,8% | 671 | Inside + BVI + SSI, `stoch95_8`: +132%, DD 11,0% |
+    | 15k risco 100 | 123 + BVI + SSI + Trap MM50 + Gap, `stoch95_8` | +197% | 29.587 USD | 28,8% | 17,2% | 663 | Inside + BVI + SSI, `stoch95_8`: +170%, DD 13,1% |
+    | 20k risco 100 | Inside + Trap + BVI + Trap MM50 + Gap, `stoch95_8` | +183% | 36.530 USD | 26,7% | 16,6% | 667 | Inside + BVI + SSI, `stoch95_8`: +129%, DD 11,0% |
+
+    O stop do gap fica mais longe (risco médio do Gap sozinho ~40 → ~80 USD na banca de 10k) e a vantagem do gap cai: o retorno mediano das combinações com gap vai de 106% para 62% (10k risco 100); as sem gap ficam iguais (~52%). A `stoch95_8` passa a liderar em todas as bancas. Inside + Gap `stoch95_14` a 10k: +251% → +135% (DD 26,5%).
 
 ## Dados
 `data/` e `results/` ficam fora do git: os dados são do TradingView e podem ser refeitos com `import_tv.py`.
