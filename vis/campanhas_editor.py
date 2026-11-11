@@ -50,6 +50,7 @@ for sym in syms:
     assets[sym] = dict(t=[str(x) for x in d['date'][sl]], o=d['o'][sl].round(4).tolist(), h=d['h'][sl].round(4).tolist(),
                        l=d['l'][sl].round(4).tolist(), c=d['c'][sl].round(4).tolist(),
                        ma=[None if v != v else round(v, 4) for v in d['sma'][sl]], start=str(start),
+                       ema=[round(float(v), 4) for v in d['ema'][sl]],
                        k=[None if v != v else round(float(v), 1) for v in d['k'][sl]],
                        kd=[None if v != v else round(float(v), 1) for v in pd.Series(d['k']).rolling(3).mean().values[sl]],
                        sig={str(k): sorted(v) for k, v in sig.items()}, trades=tr)
@@ -64,13 +65,13 @@ HTML = r"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta n
 <title>Campanhas · editor de trades</title>
 <style>
 :root{--surface:#fcfcfb;--panel:#fff;--ink:#0b0b0b;--ink2:#52514b;--muted:#6f6e66;--grid:#e1e0d9;--axis:#c3c2b7;--candle:#8f8e86;
- --win:#006300;--loss:#d03b3b;--ma:#52514b;--sel:#0b0b0b;--man:#52514b;
+ --win:#006300;--loss:#d03b3b;--ma:#d9a400;--ema:#1e9e4a;--sel:#0b0b0b;--man:#52514b;
  --k0:#2a78d6;--k1:#eb6834;--k2:#1baf7a;--k3:#eda100;--k4:#e87ba4;--k5:#008300;--k6:#6250d6}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--surface:#1a1a19;--panel:#222220;--ink:#f0efec;--ink2:#c3c2b7;--muted:#9b9a92;
- --grid:#2c2c2a;--axis:#383835;--candle:#77766f;--win:#0ca30c;--loss:#e66767;--ma:#c3c2b7;--sel:#f0efec;--man:#c3c2b7;
+ --grid:#2c2c2a;--axis:#383835;--candle:#77766f;--win:#0ca30c;--loss:#e66767;--ma:#e6b422;--ema:#3fbf6a;--sel:#f0efec;--man:#c3c2b7;
  --k0:#3987e5;--k1:#d95926;--k2:#199e70;--k3:#c98500;--k4:#d55181;--k5:#008300;--k6:#9085e9}}
 :root[data-theme="dark"]{color-scheme:dark;--surface:#1a1a19;--panel:#222220;--ink:#f0efec;--ink2:#c3c2b7;--muted:#9b9a92;--grid:#2c2c2a;--axis:#383835;
- --candle:#77766f;--win:#0ca30c;--loss:#e66767;--ma:#c3c2b7;--sel:#f0efec;--man:#c3c2b7;
+ --candle:#77766f;--win:#0ca30c;--loss:#e66767;--ma:#e6b422;--ema:#3fbf6a;--sel:#f0efec;--man:#c3c2b7;
  --k0:#3987e5;--k1:#d95926;--k2:#199e70;--k3:#c98500;--k4:#d55181;--k5:#008300;--k6:#9085e9}
 *{box-sizing:border-box}
 body{margin:0;background:var(--surface);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -169,7 +170,7 @@ $('bAll').onclick=()=>{const N=D.assets[sym].t.length;view.start=0;view.n=N+5;dr
 $('bCsv').onclick=()=>{const rows=[['ativo','setup','gatilho','entrada','preco_entrada','stop','saida','preco_saida','motivo','qtd','pnl_usd','editado']];
  for(const s of D.syms){const A=D.assets[s];for(const t of trades(setupI,s,true)){const q=shares(t.ep,t.sp);rows.push([s,D.setups[setupI].nome,t.k<0?'manual':KN[t.k],A.t[t.ei],t.ep,t.sp,A.t[t.xi],t.xp,t.removed?'removido':t.why,q,(q*(t.xp-t.ep)).toFixed(2),t.removed?'removido':(!t.orig?'adicionado':(t.modified?'alterado':''))])}}
  const b=new Blob([rows.map(r=>r.join(';')).join('\n')],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='campanhas_trades.csv';a.click()};
-function legend(){const k=D.setups[setupI].kinds;$('legend').innerHTML=D.kinds.map((_,i)=>`<span class="chip${k.includes(i)?'':' off'}"><i style="background:var(--k${i})"></i>${KN[i]}</span>`).join('')+`<span class="chip"><i style="background:var(--man)"></i>trade manual</span>`}
+function legend(){const k=D.setups[setupI].kinds;$('legend').innerHTML=D.kinds.map((_,i)=>`<span class="chip${k.includes(i)?'':' off'}"><i style="background:var(--k${i})"></i>${KN[i]}</span>`).join('')+`<span class="chip"><i style="background:var(--man)"></i>trade manual</span><span class="chip"><i style="background:var(--ma);height:3px"></i>MM50</span><span class="chip"><i style="background:var(--ema);height:3px"></i>MME8</span>`}
 // ---------- números ----------
 const f1=(v,suf='%',plus=true)=>v==null||!isFinite(v)?'–':((plus&&v>0?'+':'')+v.toFixed(1)+suf);
 const cls=v=>v>0?'pos':v<0?'neg':'';
@@ -221,7 +222,7 @@ function panel(){const P=$('panel'),A=D.assets[sym];
   if(T.orig){E.mod[T.id]=Object.assign(E.mod[T.id]||{},{sp,xp})}else{Object.assign(E.add[+T.id.slice(1)],{sp,xp})}save();refresh()};
  if($('fUndo'))$('fUndo').onclick=()=>{delete E.mod[T.id];save();refresh()}}
 // ---------- gráfico ----------
-function rc(){const s=getComputedStyle(document.documentElement);['surface','panel','ink','ink2','muted','grid','axis','candle','win','loss','ma','sel','man','k0','k1','k2','k3','k4','k5','k6'].forEach(k=>css[k]=s.getPropertyValue('--'+k).trim())}
+function rc(){const s=getComputedStyle(document.documentElement);['surface','panel','ink','ink2','muted','grid','axis','candle','win','loss','ma','ema','sel','man','k0','k1','k2','k3','k4','k5','k6'].forEach(k=>css[k]=s.getPropertyValue('--'+k).trim())}
 let W=0,H=0,AX=62,MH=0,SH=0;const TOP=10,TA=22;
 function size(){const r=devicePixelRatio||1;W=box.clientWidth;H=Math.max(440,Math.min(innerHeight-260,880));SH=Math.round(Math.max(90,Math.min(150,H*.2)));MH=H-SH-TA;cv.width=W*r;cv.height=H*r;cv.style.height=H+'px';ctx.setTransform(r,0,0,r,0,0);AX=W<600?50:62}
 const PW=()=>W-AX,N=()=>D.assets[sym].t.length,bw=()=>PW()/view.n,xOf=i=>(i-view.start+.5)*bw();let lo,hi;
@@ -238,10 +239,10 @@ function draw(){rc();const A=D.assets[sym],a=Math.max(0,Math.floor(view.start)),
  let lm=null;for(let i=a;i<=b;i++){const mo=A.t[i].slice(0,7);if(mo!==lm){const mm=+mo.slice(5);if(i>a&&(view.n<160||mm===1||(view.n<500&&mm%3===1))){ctx.fillStyle=css.muted;ctx.fillText(mm===1?mo.slice(0,4):mo.slice(5)+'/'+mo.slice(2,4),xOf(i)-8,H-7)}lm=mo}}
  // painel do Slow Stoch 14/3 (%K e %D 3; a saída 'stoch' do setup acontece com %K > 80)
  ctx.strokeStyle=css.axis;ctx.beginPath();ctx.moveTo(0,MH+.5);ctx.lineTo(PW(),MH+.5);ctx.stroke();
- ctx.setLineDash([4,3]);ctx.strokeStyle=css.grid;for(const v of [20,80]){const y=Math.round(yK(v))+.5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(PW(),y);ctx.stroke();ctx.fillStyle=css.muted;ctx.fillText(v,PW()+6,y+4)}ctx.setLineDash([]);
+ ctx.setLineDash([5,4]);ctx.lineWidth=1;ctx.strokeStyle=css.muted;for(const v of [20,80]){const y=Math.round(yK(v))+.5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(PW(),y);ctx.stroke();ctx.fillStyle=css.muted;ctx.fillText(v,PW()+6,y+4)}ctx.setLineDash([]);
  ctx.fillStyle=css.muted;ctx.fillText('Slow Stoch 14/3',6,MH+16);
  for(const[arr,col,w]of[[A.kd,css.muted,1],[A.k,css.ink,1.4]]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();let o2=false;for(let i=a;i<=b;i++){const v=arr[i];if(v==null){o2=false;continue}const x=xOf(i),y=yK(v);o2?ctx.lineTo(x,y):ctx.moveTo(x,y);o2=true}ctx.stroke()}
- ctx.strokeStyle=css.ma;ctx.lineWidth=1.4;ctx.beginPath();let on=false;for(let i=a;i<=b;i++){const v=A.ma[i];if(v==null){on=false;continue}const x=xOf(i),y=yOf(v);on?ctx.lineTo(x,y):ctx.moveTo(x,y);on=true}ctx.stroke();
+ for(const[arr,col]of[[A.ma,css.ma],[A.ema,css.ema]]){ctx.strokeStyle=col;ctx.lineWidth=1.6;ctx.beginPath();let on=false;for(let i=a;i<=b;i++){const v=arr[i];if(v==null){on=false;continue}const x=xOf(i),y=yOf(v);on?ctx.lineTo(x,y):ctx.moveTo(x,y);on=true}ctx.stroke()}
  const ks=D.setups[setupI].kinds,cw=Math.max(1,Math.min(14,bwv*.7));
  for(let i=a;i<=b;i++){const x=xOf(i),up=A.c[i]>=A.o[i];const sg=(A.sig[i]||[]).filter(k=>ks.includes(k));const col=sg.length?css['k'+sg[0]]:css.candle;
   ctx.strokeStyle=col;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(Math.round(x)+.5,yOf(A.h[i]));ctx.lineTo(Math.round(x)+.5,yOf(A.l[i]));ctx.stroke();
