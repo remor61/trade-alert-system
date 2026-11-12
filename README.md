@@ -14,7 +14,7 @@ Backtest e monitoramento do setup de compra em sobrevenda do **Slow Stochastic 8
 | `src/one.py`, `src/report.py` | Situação atual de um ativo e tabelas por ativo. |
 | `src/wedge2.py` | Detector de cunhas sem olhar o futuro (descendente; ascendente pelo espelho da série). |
 | `src/bt_wedge.py` | Testes das cunhas: T1 (gatilho dentro do episódio), T2 (cunha ascendente bloqueia compra), T3 (sem Slow Stoch). Grava `wedge_trades.csv`. |
-| `src/split.py` | Sorteio fixo dos meses de desenvolvimento (D) e reservados (R). |
+| `src/split.py` | Sorteio fixo dos meses de desenvolvimento (D) e reservados (R): blocos de 3 meses (trimestres), 2 de 4 em D por ano; `SPLIT_MODO=mes` = sorteio antigo mês a mês. |
 | `src/bank.py` | Relatório padrão: banca de 10.000 USD, risco de ~100 USD por trade. |
 | `src/pool_wedge.py` | Análise exploratória das cunhas (versão antiga, em R). |
 | `src/run_all.py` | Roda `bt_wedge.py` (que inclui `bt.py`) em todos os ativos em paralelo. |
@@ -49,7 +49,7 @@ python vis/build_page.py MSTR 2021-06-02     # abre results/cunhas_MSTR.html
 ## Regras do método
 
 ### Meses de desenvolvimento e reservados
-Metade dos meses de cada ano foi sorteada para **desenvolvimento** (seed 20261102, ver `src/split.py`). Todo ajuste de filtro, gatilho, stop ou alvo usa só esses meses (`MONTHS=D`, padrão). Os meses **reservados** (`MONTHS=R`) só são usados na validação final, uma vez, quando a configuração estiver fechada. Cada trade é classificado pelo mês da entrada. As decisões tomadas antes de 02/11/2026 (filtro MM50, order blocks, gatilhos atuais, cunhas) já viram todos os meses.
+Metade dos meses de cada ano foi sorteada para **desenvolvimento** (seed 20261102, ver `src/split.py`). Todo ajuste de filtro, gatilho, stop ou alvo usa só esses meses (`MONTHS=D`, padrão). Os meses **reservados** (`MONTHS=R`) só são usados na validação final, uma vez, quando a configuração estiver fechada. Cada trade é classificado pelo mês da entrada. Desde 11/11/2026 o sorteio é por blocos de 3 meses seguidos (trimestres do calendário; 2 dos 4 trimestres de cada ano em D); o sorteio antigo, mês a mês, fica em `SPLIT_MODO=mes`. Com a troca, 42 dos 96 meses R desde nov/2011 (17 de 42 desde 2020) eram D no sorteio antigo e já foram vistos nos testes até 11/11/2026: a reserva não está limpa nesses meses. As decisões tomadas antes de 02/11/2026 (filtro MM50, order blocks, gatilhos atuais, cunhas) já viram todos os meses.
 
 **Uso da reserva (Campanhas):** em 10/11/2026, por decisão do usuário, a otimização da estratégia Campanhas (127 combinações de gatilhos × 5 saídas, 15 ativos, desde 2020) foi rodada com todos os meses (D + R). A partir daí a Campanhas não tem mais amostra reservada para validação fora da otimização; o setup Slow Stoch continua com a reserva intacta.
 
@@ -137,7 +137,7 @@ Estratégia própria, sem relação com o setup Slow Stoch. Só compras, tudo no
     | 20k risco 100 | Trap + BVI + Gap, `stoch95_8` | +184% | 36.783 USD | 26,9% | 17,8% | 671 | Inside + BVI + SSI, `stoch95_8`: +129%, DD 11,0% |
 
     O retorno mediano das 1.778 combinações sobe de ~80% para ~87% em todas as bancas.
-  - **15 anos, meses D em blocos de 3 meses** (11/11/2026; `SPLIT_MODO=bloco3`: trimestres do calendário, 2 de 4 em D por ano; desde 11/11/2011, APP desde 2021, NTRA desde 2015). Varredura de risco 30–200, carteira com redução, regras atuais de stop (`results/campanhas_carteira_risco_15anos_bloco3.xlsx`):
+  - **15 anos, meses D em blocos de 3 meses** (11/11/2026; sorteio por blocos, hoje o padrão: trimestres do calendário, 2 de 4 em D por ano; desde 11/11/2011, APP desde 2021, NTRA desde 2015). Varredura de risco 30–200, carteira com redução, regras atuais de stop (`results/campanhas_carteira_risco_15anos_bloco3.xlsx`):
 
     | Banca | Melhor (risco 200) | Retorno | % ao ano | DD máx | Top 20 médio (risco 100 → 200) | Mediana das combinações (100 → 200) | Melhor retorno ÷ DD |
     |---|---|---|---|---|---|---|---|
