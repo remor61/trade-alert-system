@@ -137,6 +137,15 @@ Estratégia própria, sem relação com o setup Slow Stoch. Só compras, tudo no
     | 20k risco 100 | Trap + BVI + Gap, `stoch95_8` | +184% | 36.783 USD | 26,9% | 17,8% | 671 | Inside + BVI + SSI, `stoch95_8`: +129%, DD 11,0% |
 
     O retorno mediano das 1.778 combinações sobe de ~80% para ~87% em todas as bancas.
+  - **15 anos, meses D em blocos de 3 meses** (11/11/2026; `SPLIT_MODO=bloco3`: trimestres do calendário, 2 de 4 em D por ano; desde 11/11/2011, APP desde 2021, NTRA desde 2015). Varredura de risco 30–200, carteira com redução, regras atuais de stop (`results/campanhas_carteira_risco_15anos_bloco3.xlsx`):
+
+    | Banca | Melhor (risco 200) | Retorno | % ao ano | DD máx | Top 20 médio (risco 100 → 200) | Mediana das combinações (100 → 200) | Melhor retorno ÷ DD |
+    |---|---|---|---|---|---|---|---|
+    | 10k | SSI + Trap MM50 + Gap, `stoch95_14` | +960% | 64,0% | 47,3% | 723% → 836% | 265% → 317% | BVI + SSI + Gap `stoch95_8`, risco 30: +392%, DD 12,3% |
+    | 15k | SSI + Trap MM50 + Gap, `stoch95_14` | +807% | 53,9% | 36,7% | 596% → 684% | 250% → 278% | Inside + BVI + SSI + Gap `stoch95_8`, risco 40: +363%, DD 10,3% |
+    | 20k | BVI + SSI + Gap, `stoch95_8` | +686% | 45,8% | 31,7% | 484% → 609% | 225% → 257% | Inside + BVI + SSI + Gap `stoch95_8`, risco 40: +282%, DD 7,7% |
+
+    O retorno cresce com o risco até o limite de 200 em todas as bancas, mas o DD cresce mais: o melhor retorno ÷ DD fica nos riscos 30–50. Todas as 20 melhores combinações de cada banca e risco têm gap; a `stoch95_8` é a saída em 70% delas.
   - **Stop do gap no pivô de baixa** (testado e descartado em 11/11/2026): mínima do último fundo de 3 candles abaixo da mínima do candle da entrada. O stop fica mais longe (risco médio do Gap sozinho ~40 → ~80 USD a 10k) e a vantagem do gap some: retorno mediano das combinações com gap 106% → 62% (10k risco 100), melhor setup +210% (10k), +197% (15k), +183% (20k). Nenhum dos 679 gaps ficou sem pivô nos 300 candles anteriores. Resultados em `results/stop_pivo/`.
 
 ## Dados

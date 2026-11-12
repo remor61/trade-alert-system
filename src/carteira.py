@@ -18,7 +18,7 @@ from concurrent.futures import ProcessPoolExecutor
 from config import DATA_ROOT, RESULTS, MONTHS
 import campanhas as C
 from sizing import shares
-from split import SPLIT
+from split import SPLIT, MODO as SPLIT_MODO
 
 BANK = int(os.environ.get('CARTEIRA_BANCA', 10_000))
 SIZING = {'risco100': (100, 85, 115), 'risco50': (50, 40, 60)}
@@ -146,7 +146,7 @@ def planilhas(R, TR, sz, since, syms):
              'Sem redução: se o caixa não paga a quantidade inteira, o trade não é feito (sinal perdido, o ativo segue livre).' if NORED else
              'Se a posição custa mais que o caixa, compra o que o caixa paga (trade reduzido, risco menor). Sem caixa para 1 ação, o sinal é perdido.',
              'O dinheiro de uma saída volta ao caixa no pregão seguinte. Entradas do mesmo dia em ativos diferentes seguem a ordem alfabética dos ativos.',
-             'Uma posição por vez por ativo. Só entradas nos meses D (sorteio fixo por ano, src/split.py). Gap fechando no próprio candle.',
+             'Uma posição por vez por ativo. Só entradas nos meses D (sorteio fixo por ano, src/split.py, ' + ('blocos de 3 meses' if SPLIT_MODO == 'bloco3' else 'mês a mês') + '). Gap fechando no próprio candle.',
              f'Retorno % = lucro total ÷ {BK}. DD máx = maior queda do lucro realizado (trades em ordem de saída), em % de {BK}. Por ano = ano de saída.',
              'Posição máxima por trade: 10.000 USD (sizing original), também com banca maior.',
              'Alocado = soma do valor das posições abertas em cada pregão (entrada e saída incluídas). Sem custos, sem juros sobre o caixa.',
