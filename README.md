@@ -23,6 +23,9 @@ Backtest e monitoramento do setup de compra em sobrevenda do **Slow Stochastic 8
 | `vis/campanhas_editor.py` | Editor interativo de trades da Campanhas (2 setups da carteira 10k com redução — risco 90 Inside + Gap `stoch95_14` e risco 110 123 + Inside + Trap + Trap MM50 + Gap `stoch95_8`, com a quantidade da simulação, reduzidos marcados — e os 5 melhores setups comuns por ativo, × 15 ativos, meses D por padrão; o painel mostra o Slow Stoch 14/3 ou 8/3 do setup e os níveis da saída): remover, adicionar ou mudar a saída de trades com recálculo na hora do ativo, do total e por ano (`python vis/campanhas_editor.py` → `results/campanhas_editor.html`). |
 | `src/campanhas.py`, `src/sizing.py` | Estratégia **Campanhas** (independente do setup Slow Stoch): backtest por ativo de cada gatilho e de todos juntos, com as 14 saídas. `sizing.py` é o sizing comum às duas estratégias. |
 | `src/carteira.py` | Campanhas em carteira: uma banca única de 10.000 USD para todos os ativos, sem alavancagem, com os sizings de risco 100 (85–115) e 50 (40–60); 127 combinações × 14 saídas (`results/campanhas_carteira10k_<sizing>_*`). |
+| `src/varredura_risco.py` | Varredura do risco por trade (30–200 USD) na carteira com redução, bancas de 10k, 15k e 20k: CSV de tudo e uma planilha por banca (`results/campanhas_carteira<banca>k_risco_<nome>.xlsx`), com benchmark (`python src/varredura_risco.py --desde 2011-11-11 --nome 15anos`). |
+| `src/benchmark.py` | Benchmark de todo teste: quanto cada ação rendeu, comprada e mantida, só nos meses do teste (soma dos retornos mensais e composto), por ação e todas com peso igual. |
+| `src/planilha.py` | Formatação das planilhas para o Google Sheets: colunas com "%" viram porcentagem de verdade, USD com milhar. |
 | `tradingview/campanhas.pine` | Indicador do TradingView com os 7 gatilhos da Campanhas: candles coloridos por gatilho (mesma paleta do gráfico; o 123 pinta os 3 candles; o gap só quando fecha; label com todos os sinais quando o candle tem mais de um), compras executadas e, opcional, sinais de venda. |
 | `watchlist.txt` | Ativos da watchlist "US Stocks" do TradingView. |
 
@@ -145,6 +148,7 @@ Estratégia própria, sem relação com o setup Slow Stoch. Só compras, tudo no
     | 15k | SSI + Trap MM50 + Gap, `stoch95_14` | +807% | 53,9% | 36,7% | 596% → 684% | 250% → 278% | Inside + BVI + SSI + Gap `stoch95_8`, risco 40: +363%, DD 10,3% |
     | 20k | BVI + SSI + Gap, `stoch95_8` | +686% | 45,8% | 31,7% | 484% → 609% | 225% → 257% | Inside + BVI + SSI + Gap `stoch95_8`, risco 40: +282%, DD 7,7% |
 
+    Benchmark (`src/benchmark.py`): as 15 ações compradas e mantidas só nos meses D desse período, com peso igual, somam +222% (composto +708%); por ação, de +58% (WMT) a +434% (NVDA). Planilhas por banca: `results/campanhas_carteira{10,15,20}k_risco_15anos.xlsx`.
     O retorno cresce com o risco até o limite de 200 em todas as bancas, mas o DD cresce mais: o melhor retorno ÷ DD fica nos riscos 30–50. Todas as 20 melhores combinações de cada banca e risco têm gap; a `stoch95_8` é a saída em 70% delas.
   - **Stop do gap no pivô de baixa** (testado e descartado em 11/11/2026): mínima do último fundo de 3 candles abaixo da mínima do candle da entrada. O stop fica mais longe (risco médio do Gap sozinho ~40 → ~80 USD a 10k) e a vantagem do gap some: retorno mediano das combinações com gap 106% → 62% (10k risco 100), melhor setup +210% (10k), +197% (15k), +183% (20k). Nenhum dos 679 gaps ficou sem pivô nos 300 candles anteriores. Resultados em `results/stop_pivo/`.
 

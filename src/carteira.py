@@ -19,6 +19,8 @@ from config import DATA_ROOT, RESULTS, MONTHS
 import campanhas as C
 from sizing import shares
 from split import SPLIT, MODO as SPLIT_MODO
+import benchmark as BM
+from planilha import formatar
 
 BANK = int(os.environ.get('CARTEIRA_BANCA', 10_000))
 SIZING = {'risco100': (100, 85, 115), 'risco50': (50, 40, 60)}
@@ -157,18 +159,20 @@ def planilhas(R, TR, sz, since, syms):
     G = R[R.teste != ''].copy(); G['Teste'] = G.teste.map(TESTES)
     order = {e: i for i, e in enumerate(C.EXITS)}
     fmt = lambda X, cols: X[cols].rename(columns=ren)
+    BT, _ = BM.tabela(syms, since)
+    bench = BT.assign(**{c: 100 * BT[c] for c in ('soma', 'composto', 'periodo_todo')}).rename(columns={
+        'ativo': 'Ativo', 'inicio': 'Dados desde', 'meses': f'Meses {MONTHS}', 'soma': f'Ação: soma dos meses {MONTHS} %',
+        'composto': f'Ação: composto nos meses {MONTHS} %', 'periodo_todo': 'Ação: período todo (comprar e manter) %'})
+    bt_all = BT.iloc[-1]
+    notas.append(f'Benchmark (aba Benchmark, src/benchmark.py): as {len(syms)} ações com peso igual, só nos meses {MONTHS} do teste: '
+                 f'soma dos retornos mensais {100 * bt_all.soma:+.1f}%, composto {100 * bt_all.composto:+.1f}%.')
     def fix(xw):
-        for ws in xw.book.worksheets:
-            for col in ws.columns: ws.column_dimensions[get_column_letter(col[0].column)].width = 13
-            for row in ws.iter_rows():
-                for c in row:
-                    if isinstance(c.value, float): c.number_format = '0.0'
-            if ws.title not in ('Notas',): ws.column_dimensions['A'].width = 30
-        xw.book['Notas'].column_dimensions['A'].width = 150
+        bench.to_excel(xw, sheet_name='Benchmark', index=False)
+        formatar(xw.book)
     tag = f'{RESULTS}/campanhas_carteira{BANK // 1000}k_{sz}' + ('_semreducao' if NORED else '')
     with pd.ExcelWriter(f'{tag}_gatilhos.xlsx', engine='openpyxl') as xw:
-        pd.DataFrame({'Notas': notas[:-1] + [f'Meses: {MONTHS}.']}).to_excel(xw, sheet_name='Notas', index=False)
-        for v, nome in (('ret', 'Retorno %'), ('dd', 'DD máx %'), ('trades', 'Trades')):
+        pd.DataFrame({'Notas': [n for n in notas if not n.startswith('Meses:')] + [f'Meses: {MONTHS}.']}).to_excel(xw, sheet_name='Notas', index=False)
+        for v, nome in (('ret', 'Retorno %'), ('dd', 'DD máx %'), ('trades', 'Nº de trades')):
             pv = G.pivot_table(index='Teste', columns='saida', values=v, sort=False)
             pv = pv.reindex(index=[TESTES[k] for k in TESTES], columns=C.EXITS); pv.columns = [sx(e) for e in pv.columns]
             pv.to_excel(xw, sheet_name=nome[:31])
