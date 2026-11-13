@@ -2,7 +2,7 @@
 Clique num trade para remover/restaurar ou mudar a saída; "Novo trade" cria um trade (clique na entrada e na saída).
 O resultado do ativo, o total dos ativos e a tabela por ano são recalculados na hora com o mesmo sizing do backtest
 (risco mais perto de 100 USD dentro de 85–115, banca 10.000 por ativo). As edições ficam no navegador (localStorage).
-Os trades vêm do backtest com os meses de MONTHS (padrão: D, como na otimização com as saídas por Slow Stoch 14/3 e 8/3).
+Os trades vêm do backtest com os meses de MONTHS (padrão: D), desde 11/11/2011 (15 anos, como a varredura de risco). Benchmark por ativo: src/benchmark.py.
 Setups "carteira<banca>-r<risco>:gatilhos:saida" mostram os trades da carteira com banca única (src/carteira.py, com
 redução): quantidade fixa vinda da simulação (pode ser reduzida pelo caixa), risco alvo na faixa 0,85R–1,15R.
 uso: python vis/campanhas_editor.py [--desde AAAA-MM-DD] [--setups "bvi+ssi+gap:stoch,..."] [TICKER ...]
@@ -11,15 +11,13 @@ import os, sys, json
 here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(os.path.dirname(here), 'src'))
 import numpy as np, pandas as pd
 from config import DATA_ROOT, RESULTS, MONTHS
-import campanhas as C
+import campanhas as C, benchmark as BM
 
-# 5 melhores setups comuns da otimização nos meses D com 14 saídas (10/11/2026)
-TOP5 = ('123+inside+trap+trapmm+gap:stoch95_8,123+inside+trapmm+gap:stoch95_8,123+inside+trap+gap:stoch95_8,'
-        'inside+trap+bvi+trapmm+gap:stoch95_8,123+inside+trap+bvi+trapmm+gap:stoch95_8')
-# carteira 10k com redução: riscos escolhidos na varredura (11/11/2026)
-CART = 'carteira10k-r90:inside+gap:stoch95_14,carteira10k-r110:123+inside+trap+trapmm+gap:stoch95_8'
+# carteira 10k com redução, escolhidos pelo usuário na varredura de risco de 15 anos (12/11/2026)
+CART = ('carteira10k-r70:bvi+ssi+gap:stoch,carteira10k-r60:ssi+trapmm+gap:stoch,'
+        'carteira10k-r70:123+bvi+ssi+trapmm+gap:stoch,carteira10k-r50:inside+bvi+ssi+gap:stoch95_8')
 SYMS = 'AAPL APP AVGO BRK.B GE IBKR ISRG LLY MA MNST MSFT NFLX NTRA NVDA WMT'
-a = sys.argv[1:]; since = '2020-01-01'; setups = CART + ',' + TOP5
+a = sys.argv[1:]; since = '2011-11-11'; setups = CART   # 15 anos, como a varredura
 if '--desde' in a: k = a.index('--desde'); since = a[k + 1]; del a[k:k + 2]
 if '--setups' in a: k = a.index('--setups'); setups = a[k + 1]; del a[k:k + 2]
 since = pd.Timestamp(since).date()
@@ -100,7 +98,8 @@ data = dict(kinds=C.KINDS, setups=[dict(id=(f'carteira{c[0] // 1000}k-r{c[1]}:' 
                                         nome=(f'Carteira {c[0] // 1000}k risco {c[1]} · ' if c else '') + ' + '.join(nm[x] for x in k) + ' · ' + sx[e],
                                         kinds=[C.KINDS.index(x) for x in k], k8=e.endswith('_8'), lv=lv(e),
                                         cart=dict(bank=c[0], risk=c[1], lo=0.85 * c[1], hi=1.15 * c[1]) if c else None)
-                                    for k, e, c in SET], syms=syms, assets=assets, months=MONTHS, since=str(since))
+                                    for k, e, c in SET], syms=syms, assets=assets, months=MONTHS, since=str(since),
+            bench={r.ativo: round(100 * r.soma, 1) for r in BM.tabela(syms, since)[0].itertuples()})
 
 HTML = r"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Campanhas · editor de trades</title>
@@ -238,9 +237,9 @@ function numbers(){const si=setupI;const mine=flat(si,sym);const sA=stats(mine,y
   y0=Math.min(y0,+new Date(D.assets[s].start));y1=Math.max(y1,+new Date(D.assets[s].t[D.assets[s].t.length-1]))}
  const sT=stats(all,(y1-y0)/864e5/365.25);
  $('tT').textContent=CART?'Carteira: banca única de '+CART.bank.toLocaleString('pt-BR')+' USD para os '+D.syms.length+' ativos (risco alvo '+CART.risk+')':'Total dos '+D.syms.length+' ativos (bancas somadas)';
- $('tilesT').innerHTML=tilesHTML(sT,`<div class="tile"><b>${per.filter(([,s])=>s.ret>0).length}/${D.syms.length}</b><span>ativos positivos</span></div>`+(CART?`<div class="tile"><b>${D.syms.reduce((n,s)=>n+trades(si,s).filter(t=>t.red&&t.q!=null).length,0)}</b><span>reduzidos (caixa)</span></div>`:''));
+ $('tilesT').innerHTML=tilesHTML(sT,`<div class="tile"><b>${per.filter(([,s])=>s.ret>0).length}/${D.syms.length}</b><span>ativos positivos</span></div><div class="tile"><b>${f1(D.bench['Todas (peso igual)'])}</b><span>ações (peso igual), soma dos meses ${D.months}</span></div>`+(CART?`<div class="tile"><b>${D.syms.reduce((n,s)=>n+trades(si,s).filter(t=>t.red&&t.q!=null).length,0)}</b><span>reduzidos (caixa)</span></div>`:''));
  $('edits').textContent=(CART?'Trades e quantidades da simulação da carteira (com redução). Editar não refaz a carteira: remover um trade não libera caixa para outros; trade novo ou stop alterado usa o sizing do risco alvo. ':'')+(nEd?`${nEd} edição(ões) neste setup (removidos, alterados ou adicionados).`:'Sem edições neste setup: resultado igual ao do backtest.')+(CANSAVE?'':' Este visualizador não permite salvar: as edições se perdem ao recarregar (abra o arquivo no Chrome/Safari para salvar).');
- $('perAsset').innerHTML='<table><tr><th>Ativo</th><th>Trades</th><th>Retorno</th><th>DD</th></tr>'+per.map(([s,st])=>`<tr${s===sym?' style="font-weight:600"':''}><td>${s}</td><td>${st.n}</td><td class="${cls(st.ret)}">${f1(st.ret)}</td><td>${f1(st.dd,'%',false)}</td></tr>`).join('')+'</table>';
+ $('perAsset').innerHTML='<table><tr><th>Ativo</th><th>Trades</th><th>Retorno</th><th>DD</th><th>Ação nos meses '+D.months+'</th></tr>'+per.map(([s,st])=>`<tr${s===sym?' style="font-weight:600"':''}><td>${s}</td><td>${st.n}</td><td class="${cls(st.ret)}">${f1(st.ret)}</td><td>${f1(st.dd,'%',false)}</td><td class="${cls(D.bench[s])}">${f1(D.bench[s])}</td></tr>`).join('')+'</table><div class="hint">Ação nos meses: retorno da ação comprada e mantida só nos meses do teste, somado mês a mês (src/benchmark.py).</div>';
  // por ano
  const yrs=[...new Set(all.map(t=>t.xd.slice(0,4)))].sort();
  const yr=(L,y)=>{const x=L.filter(t=>t.xd.slice(0,4)===y).sort((a,b)=>a.xd<b.xd?-1:1);const p=x.map(t=>t.p);return[100*p.reduce((a,b)=>a+b,0)/BANK,100*ddOf(p)/BANK,p.length]};
