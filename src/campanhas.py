@@ -18,6 +18,14 @@ Saídas (cada teste roda com todas): topo (último topo diário acima da entrada
     stoch95_*         entrada com %K >= 70: sai com %K >= 95; entrada com %K < 70: sai com %K >= 80
     stochcx_*         entrada com %K >= 70: sai quando o %K, depois de ter ficado >= 80 (vale o da entrada), fecha abaixo de 80;
                       entrada com %K < 70: sai com %K >= 80
+  Stop com folga de Fibonacci (padrão desde 12/11/2026, CAMP_FIB=0.14): em vez da mínima exata do candle de referência,
+  mínima - 0,14 x (máxima - mínima) desse candle (ex.: NVDA 29/07/2026, mín. 190,01 -> 189,02 com máx. 197,07).
+  Stop do gap (CAMP_GAP_STOP): atual (padrão: candle de alta = mínima do dia com a folga; de baixa = abertura; usa a cor do
+  candle, que só se sabe no fechamento), atr05 / atr1 (entrada - 0,5 / 1 ATR14 do dia anterior), pct1 (entrada - 1%),
+  min5 (menor mínima dos 5 pregões anteriores com a folga, se abaixo da abertura; senão abertura - 1%), fases (no dia da
+  entrada stop na abertura - 1 ATR; do dia seguinte em diante na mínima do candle do gap com a folga), fech (no dia da entrada
+  sai no fechamento se fechar abaixo da abertura; depois, mínima do candle do gap com a folga; quantidade como em fases),
+  intra (barras de 1h: mínima real até a entrada, com folga de 0,14 da faixa até a entrada; só onde há h1.csv).
   O stop vale sempre e sai no preço exato do stop; se o candle abre abaixo dele (pulou o preço), sai no fechamento desse
   candle (vale também para o stop da saída por sinal). Saída por tempo após 260 pregões. Uma posição por vez por ativo; entradas só nos meses D.
 uso: python src/campanhas.py [--desde AAAA-MM-DD] [TICKER ...]   (sem tickers = todos de data/)"""
@@ -41,6 +49,14 @@ GAP_PIOR = os.environ.get('CAMP_GAP') == 'pior'
 _MODE = os.environ.get('CAMP_GAP', '')
 INTRA = {'1h': 'h1.csv', '15m': 'm15.csv'}.get(_MODE.replace('_pior', ''))
 INTRA_PIOR = _MODE.endswith('_pior') and INTRA is not None
+FIB = float(os.environ.get('CAMP_FIB', '0.14'))   # folga do stop: mínima - FIB x amplitude do candle de referência
+GAP_STOP = os.environ.get('CAMP_GAP_STOP', 'atual')
+if GAP_STOP == 'intra' and INTRA is None: INTRA = 'h1.csv'   # 1h só para o gap
+GAP_INTRA_SO = GAP_STOP == 'intra' and _MODE == ''
+
+def fib_low(h, l, k):
+    """stop abaixo do candle k: mínima - FIB x amplitude"""
+    return l[k] - FIB * (h[k] - l[k])
 
 def tick(p): return min(0.01, p * 0.0005)
 
@@ -54,6 +70,9 @@ def prep(df):
     for n_, key in ((14, 'k'), (8, 'k8')):
         ll, hh = df.l.rolling(n_).min(), df.h.rolling(n_).max()
         d[key] = (100 * (df.c - ll) / (hh - ll)).rolling(3).mean().values
+    pc = np.r_[np.nan, d['c'][:-1]]
+    tr = np.nanmax(np.vstack([d['h'] - d['l'], np.abs(d['h'] - pc), np.abs(d['l'] - pc)]), axis=0)
+    d['atr'] = pd.Series(tr).rolling(14).mean().values
     d['date'] = pd.to_datetime(df.t, unit='s').dt.date.values
     d['h1'] = {}
     f = os.path.join(DATA_ROOT, df.attrs.get('sym', ''), INTRA or 'h1.csv')
@@ -79,26 +98,27 @@ def signals(d, side):
     else: o, h, l, c, ema, sma = -d['o'], -d['l'], -d['h'], -d['c'], -d['ema'], -d['sma']
     n = len(c); out = []
     tk = lambda x: tick(abs(x))
+    fb = lambda k: l[k] - FIB * (h[k] - l[k]) if side == 1 else l[k]   # stop com folga (compras)
     for s in range(3, n):
         nxt = [s + 1] if s + 1 < n else []
         a, b = s - 2, s - 1
-        if l[b] < l[a] and l[b] < l[s]: out.append(('123', s, h[s] + tk(h[s]), l[b], nxt))
-        if h[s] < h[s - 1] and l[s] > l[s - 1]: out.append(('inside', s, h[s] + tk(h[s]), l[s - 1], nxt))
+        if l[b] < l[a] and l[b] < l[s]: out.append(('123', s, h[s] + tk(h[s]), fb(b), nxt))
+        if h[s] < h[s - 1] and l[s] > l[s - 1]: out.append(('inside', s, h[s] + tk(h[s]), fb(s - 1), nxt))
         # trap: último fundo de 123 (b-1 > b < b+1) ainda não violado, até TRAPLB candles atrás
         for r in range(s - 2, max(s - TRAPLB, 1) - 1, -1):
             if l[r] < l[r - 1] and l[r] < l[r + 1] and l[r + 1:s].min() > l[r]:
                 if l[s] < l[r]:   # s é o primeiro candle a perder esse fundo
                     win = nxt + ([s + 2] if s + 2 < n and h[s + 1] <= h[s] and l[s + 1] >= l[s] else [])
-                    out.append(('trap', s, h[s] + tk(h[s]), l[s], win))
+                    out.append(('trap', s, h[s] + tk(h[s]), fb(s), win))
                 break
         red = c[s] < o[s]
         if red and s >= NWHITE and all(c[s - j] > o[s - j] for j in range(1, NWHITE + 1)) and h[s] + tk(h[s]) > ema[s]:
-            out.append(('bvi', s, h[s] + tk(h[s]), l[s], nxt))
+            out.append(('bvi', s, h[s] + tk(h[s]), fb(s), nxt))
         rng = h[s] - l[s]
         if rng > 0 and (h[s] - max(o[s], c[s])) >= SHADOW * rng and h[s] + tk(h[s]) > ema[s]:
-            out.append(('ssi', s, h[s] + tk(h[s]), l[s], nxt))
+            out.append(('ssi', s, h[s] + tk(h[s]), fb(s), nxt))
         if not np.isnan(sma[s - 1]) and l[s] <= sma[s] < c[s] and c[s - 1] > sma[s - 1]:
-            out.append(('trapmm', s, h[s] + tk(h[s]), l[s], nxt))
+            out.append(('trapmm', s, h[s] + tk(h[s]), fb(s), nxt))
         if s + 1 < n and o[s + 1] < l[s]:   # gap no pregão s+1; s = último candle antes do gap
             out.append(('gap', s, l[s] + tk(l[s]), None, list(range(s + 1, min(n, s + 1 + GAPWAIT)))))
     if side == -1:   # volta para preços reais
@@ -110,6 +130,20 @@ def last_top_above(d, px, e):
     for p in range(e - 3, max(e - 300, 2), -1):
         if h[p] > max(h[p - 2], h[p - 1]) and h[p] >= max(h[p + 1], h[p + 2]) and h[p] > px: return h[p]
     return None
+
+def gap_stop(d, e, px):
+    """stop do gap pela regra de CAMP_GAP_STOP (antes de olhar barras intradiárias)"""
+    o, h, l, c, atr = d['o'], d['h'], d['l'], d['c'], d['atr']
+    if GAP_STOP in ('atual', 'intra'):   # 'intra' troca pela mínima de 1h quando há dado
+        return fib_low(h, l, e) if c[e] >= o[e] and not GAP_PIOR else o[e]
+    if GAP_STOP == 'atr05': return px - 0.5 * atr[e - 1]
+    if GAP_STOP == 'atr1': return px - atr[e - 1]
+    if GAP_STOP == 'pct1': return px * 0.99
+    if GAP_STOP == 'min5':
+        k = e - 5 + int(np.argmin(l[e - 5:e]))
+        return fib_low(h, l, k) if l[k] < o[e] else o[e] * 0.99
+    if GAP_STOP in ('fases', 'fech'): return o[e] - atr[e - 1]   # stop do 1º dia (fases) e base da quantidade
+    raise ValueError(GAP_STOP)
 
 def candidates(d, buys, kinds, start_date):
     """entradas possíveis dos gatilhos em kinds, em ordem (barra, preço, gatilho): (e, px, i_kind, kind, s, stop, hk)"""
@@ -124,12 +158,13 @@ def candidates(d, buys, kinds, start_date):
                 px = max(o[e], trig); hk = None
                 # gap: stop na mínima do candle que fechou o gap, conhecida até a entrada
                 # (alta O->L->H: a mínima veio antes; baixa O->H->L: até a entrada a mínima era a abertura)
-                st = (l[e] if c[e] >= o[e] and not GAP_PIOR else o[e]) if kind == 'gap' else stop
-                B = d['h1'].get(d['date'][e])
+                st = gap_stop(d, e, px) if kind == 'gap' else stop
+                B = d['h1'].get(d['date'][e]) if (not GAP_INTRA_SO or kind == 'gap') else None
                 if B is not None and (r := entry_1h(B, trig)) is not None:
                     hk, px, lsf = r
-                    if kind == 'gap': st = lsf
-                if d['date'][e] >= start_date and dev[e] and d['trend'][e - 1] and st < px:
+                    if kind == 'gap': st = lsf - FIB * (px - lsf)
+                elif kind == 'gap' and GAP_STOP == 'intra': st = None   # sem 1h nesse dia: fora do teste
+                if st is not None and st == st and d['date'][e] >= start_date and dev[e] and d['trend'][e - 1] and st < px:
                     cands.append((e, px, KINDS.index(kind), kind, s, st, hk))
                 break
     cands.sort()
@@ -140,7 +175,8 @@ def trade(d, cand, exit_kind, sells_by_bar):
     e, px, _, kind, s, st, hk = cand
     risk = px - st
     tg = {'topo': last_top_above(d, px, e) or px + 2 * risk, '2R': px + 2 * risk, '3R': px + 3 * risk}.get(exit_kind)
-    x = sim(d, e, px, st, tg, exit_kind, sells_by_bar, hk)
+    if kind == 'gap' and GAP_STOP in ('fases', 'fech'): x = sim_gap_fases(d, e, px, st, tg, exit_kind, sells_by_bar)
+    else: x = sim(d, e, px, st, tg, exit_kind, sells_by_bar, hk)
     if x is None: return None
     xd, xp, why = x
     return dict(trig=kind, sbar=s, ebar=e, xbar=xd, edate=d['date'][e], xdate=d['date'][xd], entry=px, stop_px=st, tgt_px=tg, exit=xp, reason=why)
@@ -179,6 +215,20 @@ def sim(d, e, px, st, tg, exit_kind, sells_by_bar, hk=None):
         if tg is not None and p >= tg: return e, tg, 'alvo'
     if c[e] <= st: return e, st, 'stop'
     return sim_after(d, e, st, tg, exit_kind, sells_by_bar)
+
+def sim_gap_fases(d, e, px, st0, tg, exit_kind, sells_by_bar):
+    """gap com stop em duas fases: dia da entrada (fases: stop st0; fech: sai no fechamento se fechar abaixo da abertura),
+    depois stop na mínima do candle do gap com a folga"""
+    o, h, l, c = d['o'], d['h'], d['l'], d['c']
+    if GAP_STOP == 'fases':
+        for p in ([h[e]] if c[e] >= o[e] else [h[e], l[e]]):
+            if p <= st0: return e, st0, 'stop'
+            if tg is not None and p >= tg: return e, tg, 'alvo'
+        if c[e] <= st0: return e, st0, 'stop'
+    else:
+        if tg is not None and h[e] >= tg: return e, tg, 'alvo'
+        if c[e] < o[e]: return e, c[e], 'stop'
+    return sim_after(d, e, fib_low(h, l, e), tg, exit_kind, sells_by_bar)
 
 def stoch_rule(d, e, exit_kind):
     """saída pelo Slow Stoch: (série %K, função (j, armado) -> (sai?, armado)) ou None"""

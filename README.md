@@ -89,6 +89,8 @@ Estratégia própria, sem relação com o setup Slow Stoch. Só compras, tudo no
   6. **Trap na MM50**: mínima toca ou fura a MM50 e o candle fecha acima dela (sombra inferior), vindo de fechamento acima; gatilho na máxima; stop na mínima.
   7. **Gap de compra**: abertura abaixo da mínima anterior; compra quando o preço volta à mínima anterior + 1 tick no próprio candle do gap (o que abriu abaixo); stop na mínima do candle que fechou o gap, conhecida até a entrada (candle de baixa: a abertura). Testado e descartado em 11/11/2026: stop no último pivô de baixa abaixo da mínima do candle da entrada (ver Carteira).
   - **Preço do stop** (todos os gatilhos, desde 11/11/2026): sai no preço exato do stop; se o candle abre abaixo dele (pulou o preço), sai no fechamento desse candle (antes: na abertura). Vale também para o stop da saída por sinal. ~18% dos stops são pulados.
+  - **Folga de Fibonacci no stop** (todos os gatilhos, padrão desde 12/11/2026; `CAMP_FIB=0.14`, `CAMP_FIB=0` desliga): em vez da mínima exata do candle de referência, o stop fica em mínima − 0,14 × (máxima − mínima) desse candle. Ex.: NVDA 29/07/2026, mínima 190,01 e máxima 197,07 → stop 189,02. No gap pela regra atual (candle de alta) a folga usa o candle do gap; no candle de baixa o stop continua na abertura.
+  - **Regras de stop do gap em teste** (`CAMP_GAP_STOP`, padrão `atual`): `atr05` / `atr1` (entrada − 0,5 / 1 ATR14 do dia anterior), `pct1` (entrada − 1%), `min5` (menor mínima dos 5 pregões anteriores com a folga, se abaixo da abertura; senão abertura − 1%), `fases` (dia da entrada: abertura − 1 ATR; depois mínima do candle do gap com a folga), `fech` (dia da entrada: sai no fechamento se fechar abaixo da abertura; depois mínima do gap com a folga), `intra` (mínima real até a entrada em barras de 1h, com folga de 0,14 da faixa até a entrada; só desde jan/2023). A regra `atual` usa a cor do candle do gap, que só se conhece no fechamento: é a única que olha o futuro.
 - **Saídas** (cada teste roda com todas): topo anterior (último topo diário acima da entrada; sem topo, 2R), 2R, 3R, sinal de venda (qualquer gatilho espelhado formado depois da entrada) e Slow Stoch 14/3 com %K > 80 no fechamento. O stop vale sempre; saída por tempo após 260 pregões.
 - **Variantes do Slow Stoch** (14/3 e 8/3, %K no fechamento; o %K "na entrada" é o do último candle fechado antes dela):
   - `stoch` (14/3) e `stoch_8`: %K > 80.
@@ -130,6 +132,26 @@ Estratégia própria, sem relação com o setup Slow Stoch. Só compras, tudo no
     | 20k risco 100 | +170%, DD 16,6% | Trap + BVI + Trap MM50 + Gap, `stoch95_8`: +188%, DD 15,5% | 82% → 70% | 160% → 167% |
 
     Sem redução, o combinado típico piora (só ~1/3 das combinações melhora) e o DD sobe um pouco; o topo melhora porque o resultado fica mais sensível a quais sinais entram (mais dispersão), não porque a regra seja melhor. Na varredura de risco sem redução, riscos vizinhos variam ±50 pontos (10k: 284% em 90, 356% em 100, 311% em 110), sinal de dependência de caminho.
+  - **Folga de 0,14 no stop e regras de stop do gap** (12/11/2026; carteira com redução, meses D em blocos, risco 30–200, bancas 10k e 15k; `results/campanhas_carteira_gap_stops_comparacao.xlsx`, varredura padrão em `results/campanhas_carteira{10,15}k_risco_15anos_fib.xlsx`). Benchmark (ações com peso igual, soma dos meses D): 15 anos +222%; desde jan/2023 +94%.
+
+    | Período | Regra do gap | Melhor 10k (DD) | Top 20 médio 10k | Mediana com gap 10k | Gap sozinho: acerto / R médio |
+    |---|---|---|---|---|---|
+    | 15 anos | atual sem folga (anterior) | +960% (47%) | 884% | 387% | 31% / +1,07R |
+    | 15 anos | atual com folga (padrão) | +899% (80%) | 838% | 352% | 33% / +0,47R |
+    | 15 anos | entrada − 1% | +758% (56%) | 712% | 311% | 33% / +0,53R |
+    | 15 anos | entrada − 0,5 ATR | +720% (53%) | 663% | 259% | 32% / +0,42R |
+    | 15 anos | mínima de 5 dias | +802% (50%) | 745% | 236% | 44% / +0,37R |
+    | 15 anos | entrada − 1 ATR | +845% (66%) | 757% | 219% | 44% / +0,26R |
+    | desde jan/23 | atual com folga | +268% (14%) | 249% | 100% | 33% / +0,47R |
+    | desde jan/23 | 1h: mínima real até a entrada | +274% (23%) | 240% | 86% | 30% / +0,32R |
+    | desde jan/23 | entrada − 1% | +253% (18%) | 234% | 83% | 32% / +0,60R |
+    | desde jan/23 | entrada − 1 ATR | +262% (29%) | 239% | 90% | 47% / +0,41R |
+    | desde jan/23 | entrada − 0,5 ATR | +289% (24%) | 232% | 78% | 32% / +0,42R |
+    | desde jan/23 | 2 fases (abertura − 1 ATR) | +268% (26%) | 232% | 73% | 40% / +0,18R |
+    | desde jan/23 | 2 fases (fechamento) | +246% (24%) | 225% | 75% | 33% / +0,13R |
+    | desde jan/23 | mínima de 5 dias | +246% (24%) | 223% | 73% | 46% / +0,40R |
+
+    Mediana sem gap (igual em todas as regras): 165% em 15 anos, 75% desde jan/23. Com a mínima real de 1h, o gap ainda soma (mediana com gap 86% x 75% sem gap), mas menos do que a regra atual mostra (100%); entrada − 1% fica perto do 1h (83%) sem olhar o futuro. A folga de 0,14 reduz os 4 setups do editor de +536–599% para +423–490% (15 anos, 10k).
   - **Stop pulado no fechamento** (11/11/2026, regra atual). Carteira com redução, meses D. As tabelas acima são da regra anterior (stop pulado na abertura; cópia em `results/antes_stop_pivo/`):
 
     | Banca / sizing | Melhor setup | Retorno | Lucro | % ao ano | DD máx | Trades | Melhor sem gap |

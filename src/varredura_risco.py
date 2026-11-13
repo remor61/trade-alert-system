@@ -2,7 +2,7 @@
 (quantidade com risco o mais perto de R dentro de 0,85R–1,15R, a mesma margem do sizing de 100 = 85–115), roda as
 127 combinações de gatilhos x 14 saídas. Posição máxima por trade: 10.000 USD. Meses de MONTHS (padrão D, ver split.py).
 Grava o CSV de tudo e uma planilha por banca, com benchmark das ações nos mesmos meses (src/benchmark.py).
-uso: python src/varredura_risco.py [--desde AAAA-MM-DD] [--nome TAG] [--so-planilhas]
+uso: python src/varredura_risco.py [--desde AAAA-MM-DD] [--nome TAG] [--bancas 10000,15000] [--so-planilhas | --so-csv]
   -> results/campanhas_carteira_varredura_risco_<TAG>.csv e results/campanhas_carteira<banca>k_risco_<TAG>.xlsx"""
 import os, sys, numpy as np, pandas as pd
 from concurrent.futures import ProcessPoolExecutor
@@ -108,8 +108,9 @@ def planilhas(V, P, since, tag):
             'Varredura do risco por trade: risco alvo R de 30 a 200 USD; quantidade com risco o mais perto de R dentro de 0,85R–1,15R. '
             'Posição máxima por trade 10.000 USD. Com redução: se a posição custa mais que o caixa, compra o que o caixa paga; '
             'sem caixa para 1 ação, o sinal é perdido.',
-            'Stops: gap na mínima do candle do gap conhecida até a entrada; demais no padrão de cada gatilho. Sai no preço exato do stop; '
-            'se o candle abre abaixo dele (pulou), sai no fechamento desse candle.',
+            f'Stops: mínima do candle de referência menos {C.FIB:g} x a amplitude dele (folga de Fibonacci). Stop do gap: regra "{C.GAP_STOP}" '
+            '(atual = candle de alta: mínima do dia com a folga; candle de baixa: abertura). Sai no preço exato do stop; se o candle abre '
+            'abaixo dele (pulou), sai no fechamento desse candle.',
             f'127 combinações de gatilhos x 14 saídas x 18 riscos = {len(X):,} testes nesta banca.'.replace(',', '.'),
             f'Retorno % da banca = lucro total ÷ {b:,} USD (sem juros compostos: o risco por trade não cresce). % ao ano = retorno ÷ anos '
             '(média simples). DD máx = maior queda do lucro realizado (trades em ordem de saída), em % da banca.'.replace(',', '.', 1),
@@ -139,10 +140,11 @@ if __name__ == '__main__':
     a = sys.argv[1:]; since = pd.Timestamp('2020-01-01').date(); tag = None; so = '--so-planilhas' in a
     if '--desde' in a: k = a.index('--desde'); since = pd.Timestamp(a[k + 1]).date()
     if '--nome' in a: k = a.index('--nome'); tag = a[k + 1]
+    if '--bancas' in a: k = a.index('--bancas'); BANCAS[:] = [int(x) for x in a[k + 1].split(',')]
     tag = tag or f'desde{since.year}'
     csv = f'{RESULTS}/campanhas_carteira_varredura_risco_{tag}.csv'
     P = preparar(since)
     if so: V = pd.read_csv(csv)
     else: V = varrer(P); V.to_csv(csv, index=False); print(csv, len(V))
-    planilhas(V, P, since, tag)
-    print(f'meses: {MONTHS} | sorteio: {SPLIT_MODO} | desde {since}')
+    if '--so-csv' not in a: planilhas(V, P, since, tag)
+    print(f'gap: {C.GAP_STOP} | folga do stop: {C.FIB} | meses: {MONTHS} | sorteio: {SPLIT_MODO} | desde {since}')
