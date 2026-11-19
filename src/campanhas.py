@@ -1,7 +1,8 @@
 """Estratégia "Campanhas": só compras, tudo no diário. Independente do setup Slow Stoch semanal.
 Filtro: MM50 diária subindo (MM50 > MM50 de 4 pregões atrás), medida no último candle fechado antes da entrada.
   CAMP_FILTRO=lens: em vez da MM50, o indicador LENS em ALTA (estado 1) no último candle fechado; lens12: ALTA ou ALTA SUAVE
-  (1 ou 2). Estados lidos dia a dia só com as velas até o dia (src/lens_estados.py, cache em results/lens/).
+  (1 ou 2); mm50_lens: MM50 subindo e o LENS fora de BAIXA (estado diferente de -1 e -2; sem leitura do LENS vale só a MM50).
+  Estados lidos dia a dia só com as velas até o dia (src/lens_estados.py, cache em results/lens/).
 Gatilhos (compra por ordem stop 1 tick acima do preço de gatilho; tick = min(0,01; 0,05% do preço)):
   123     fundo de 3 candles (mínima do meio < vizinhas); gatilho máx. do 3º; stop mín. do 2º
   inside  candle dentro do anterior; gatilho máx. do inside; stop mín. do candle-mãe
@@ -69,12 +70,15 @@ def prep(df):
     sma = c.rolling(50).mean().values
     d['sma'] = sma
     d['trend'] = np.r_[[False] * 4, sma[4:] > sma[:-4]]
-    if FILTRO in ('lens', 'lens12'):   # LENS em alta no candle (sem leitura = fora)
+    if FILTRO in ('lens', 'lens12', 'mm50_lens'):   # LENS em alta no candle (sem leitura = fora)
         from lens_estados import carrega
         E = carrega(df.attrs.get('sym', ''))
         if E is None: raise FileNotFoundError(f"sem estados do LENS para {df.attrs.get('sym')}: rode src/lens_estados.py")
-        ok = {1} if FILTRO == 'lens' else {1, 2}
-        d['trend'] = np.array([E.get(x) in ok for x in pd.to_datetime(df.t, unit='s').dt.date.values])
+        dts = pd.to_datetime(df.t, unit='s').dt.date.values
+        if FILTRO == 'mm50_lens': d['trend'] = d['trend'] & np.array([E.get(x) not in (-1, -2) for x in dts])
+        else:
+            ok = {1} if FILTRO == 'lens' else {1, 2}
+            d['trend'] = np.array([E.get(x) in ok for x in dts])
     d['ema'] = c.ewm(span=8, adjust=False).mean().values
     for n_, key in ((14, 'k'), (8, 'k8')):
         ll, hh = df.l.rolling(n_).min(), df.h.rolling(n_).max()

@@ -144,6 +144,8 @@ Estratégia própria, sem relação com o setup Slow Stoch. Só compras, tudo no
     | Setups do editor | +423% a +490% | +200% a +285% |
 
     O LENS corta o DD, mas corta mais o retorno: no mesmo DD a MM50 rende mais (ex.: mediana com DD ~20%: MM50 no risco 60 = 267%; LENS no risco 110 = 186%). Só o 123 sozinho melhora com o LENS (melhor +353% x +294%). A 15k o quadro é o mesmo (melhor +502% x +812%).
+
+    **MM50 + LENS fora de baixa** (`CAMP_FILTRO=mm50_lens`: MM50 subindo e o LENS diferente de BAIXA; sem leitura do LENS vale só a MM50; libera 58% dos dias; `results/campanhas_carteira_filtro_lens_mm50.xlsx`). 10k: melhor +842% (DD 54%), melhor com DD até 30% +622%, top 20 médio 739%, mediana 221% (DD 23%); setups do editor +326% a +364% com DD 12–18%. Fica entre os dois: corta o DD do pior ano (2020: −16% x −39% no melhor setup), mas no mesmo DD a MM50 sozinha ainda rende mais (mediana com DD ~23%: MM50 no risco 70 = 265%; MM50 + LENS no risco 100 = 230%).
   - **Folga de 0,14 no stop e regras de stop do gap** (12/11/2026; carteira com redução, meses D em blocos, risco 30–200, bancas 10k e 15k; `results/campanhas_carteira_gap_stops_comparacao.xlsx`, varredura padrão em `results/campanhas_carteira{10,15}k_risco_15anos_fib.xlsx`). Benchmark (ações com peso igual, soma dos meses D): 15 anos +222%; desde jan/2023 +94%.
 
     | Período | Regra do gap | Melhor 10k (DD) | Top 20 médio 10k | Mediana com gap 10k | Gap sozinho: acerto / R médio |

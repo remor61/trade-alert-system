@@ -106,7 +106,8 @@ def planilhas(V, P, since, tag):
             f'(meses {MONTHS}, sorteio {"em blocos de 3 meses (trimestres; 2 de 4 em D por ano)" if SPLIT_MODO == "bloco3" else "mês a mês"}; '
             'ações que começam depois entram quando há dado).'.replace(',', '.', 1),
             ('Filtro de tendência: LENS em ALTA no último candle fechado (src/lens_estados.py, leitura dia a dia sem olhar o futuro). '
-             if C.FILTRO == 'lens' else 'Filtro de tendência: MM50 subindo (MM50 > MM50 de 4 pregões atrás) no último candle fechado. ') +
+             if C.FILTRO == 'lens' else 'Filtro de tendência: MM50 subindo e o LENS fora de BAIXA no último candle fechado (src/lens_estados.py). '
+             if C.FILTRO == 'mm50_lens' else 'Filtro de tendência: MM50 subindo (MM50 > MM50 de 4 pregões atrás) no último candle fechado. ') +
             'Varredura do risco por trade: risco alvo R de 30 a 200 USD; quantidade com risco o mais perto de R dentro de 0,85R–1,15R. '
             'Posição máxima por trade 10.000 USD. Com redução: se a posição custa mais que o caixa, compra o que o caixa paga; '
             'sem caixa para 1 ação, o sinal é perdido.',
