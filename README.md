@@ -25,6 +25,7 @@ Backtest e monitoramento do setup de compra em sobrevenda do **Slow Stochastic 8
 | `src/carteira.py` | Campanhas em carteira: uma banca única de 10.000 USD para todos os ativos, sem alavancagem, com os sizings de risco 100 (85–115) e 50 (40–60); 127 combinações × 14 saídas (`results/campanhas_carteira10k_<sizing>_*`). |
 | `src/varredura_risco.py` | Varredura do risco por trade (30–200 USD) na carteira com redução, bancas de 10k, 15k e 20k: CSV de tudo e uma planilha por banca (`results/campanhas_carteira<banca>k_risco_<nome>.xlsx`), com benchmark (`python src/varredura_risco.py --desde 2011-11-11 --nome 15anos`). |
 | `src/benchmark.py` | Benchmark de todo teste: quanto cada ação rendeu, comprada e mantida, só nos meses do teste (soma dos retornos mensais e composto), por ação e todas com peso igual. |
+| `src/lens_estados.py` | Estado do indicador LENS (pacote externo em `LENS_PATH`, padrão `~/Downloads/LENS`, fora do git) em cada pregão, lendo só as 300 velas até o dia; cache em `results/lens/`. Usado pelo filtro `CAMP_FILTRO=lens`. |
 | `src/planilha.py` | Formatação das planilhas para o Google Sheets: colunas com "%" viram porcentagem de verdade, USD com milhar. |
 | `tradingview/campanhas.pine` | Indicador do TradingView com os 7 gatilhos da Campanhas: candles coloridos por gatilho (mesma paleta do gráfico; o 123 pinta os 3 candles; o gap só quando fecha; label com todos os sinais quando o candle tem mais de um), compras executadas e, opcional, sinais de venda. |
 | `watchlist.txt` | Ativos da watchlist "US Stocks" do TradingView. |
@@ -132,6 +133,17 @@ Estratégia própria, sem relação com o setup Slow Stoch. Só compras, tudo no
     | 20k risco 100 | +170%, DD 16,6% | Trap + BVI + Trap MM50 + Gap, `stoch95_8`: +188%, DD 15,5% | 82% → 70% | 160% → 167% |
 
     Sem redução, o combinado típico piora (só ~1/3 das combinações melhora) e o DD sobe um pouco; o topo melhora porque o resultado fica mais sensível a quais sinais entram (mais dispersão), não porque a regra seja melhor. Na varredura de risco sem redução, riscos vizinhos variam ±50 pontos (10k: 284% em 90, 356% em 100, 311% em 110), sinal de dependência de caminho.
+  - **Filtro LENS em vez da MM50** (19/11/2026; `CAMP_FILTRO=lens`: trade liberado só com o LENS em ALTA no último candle fechado; carteira com redução, 15 anos, meses D, folga de 0,14, bancas 10k e 15k; `results/campanhas_carteira_filtro_lens_x_mm50.xlsx`). O LENS libera 46% dos dias contra 66% da MM50 e precisa de 300 velas (APP só desde jun/2022, NTRA desde set/2016). ALTA SUAVE quase nunca aparece na última vela (0,1% dos dias).
+
+    | 10k | MM50 subindo | LENS em alta |
+    |---|---|---|
+    | Melhor | +899% (DD 80%) | +548% (DD 36%) |
+    | Melhor com DD até 30% | +739% (Inside + BVI + SSI + Gap `stoch95_8`, risco 90) | +507% (Trap + Trap MM50 + Gap 3R, risco 190) |
+    | Top 20 médio | 838% | 508% |
+    | Mediana de todas (DD mediano) | 249% (31%) | 174% (20%) |
+    | Setups do editor | +423% a +490% | +200% a +285% |
+
+    O LENS corta o DD, mas corta mais o retorno: no mesmo DD a MM50 rende mais (ex.: mediana com DD ~20%: MM50 no risco 60 = 267%; LENS no risco 110 = 186%). Só o 123 sozinho melhora com o LENS (melhor +353% x +294%). A 15k o quadro é o mesmo (melhor +502% x +812%).
   - **Folga de 0,14 no stop e regras de stop do gap** (12/11/2026; carteira com redução, meses D em blocos, risco 30–200, bancas 10k e 15k; `results/campanhas_carteira_gap_stops_comparacao.xlsx`, varredura padrão em `results/campanhas_carteira{10,15}k_risco_15anos_fib.xlsx`). Benchmark (ações com peso igual, soma dos meses D): 15 anos +222%; desde jan/2023 +94%.
 
     | Período | Regra do gap | Melhor 10k (DD) | Top 20 médio 10k | Mediana com gap 10k | Gap sozinho: acerto / R médio |

@@ -105,6 +105,8 @@ def planilhas(V, P, since, tag):
             f'Carteira com banca única de {b:,} USD para {len(syms)} ações ({", ".join(syms)}), sem alavancagem, desde {since} até {t1} '
             f'(meses {MONTHS}, sorteio {"em blocos de 3 meses (trimestres; 2 de 4 em D por ano)" if SPLIT_MODO == "bloco3" else "mês a mês"}; '
             'ações que começam depois entram quando há dado).'.replace(',', '.', 1),
+            ('Filtro de tendência: LENS em ALTA no último candle fechado (src/lens_estados.py, leitura dia a dia sem olhar o futuro). '
+             if C.FILTRO == 'lens' else 'Filtro de tendência: MM50 subindo (MM50 > MM50 de 4 pregões atrás) no último candle fechado. ') +
             'Varredura do risco por trade: risco alvo R de 30 a 200 USD; quantidade com risco o mais perto de R dentro de 0,85R–1,15R. '
             'Posição máxima por trade 10.000 USD. Com redução: se a posição custa mais que o caixa, compra o que o caixa paga; '
             'sem caixa para 1 ação, o sinal é perdido.',
@@ -147,4 +149,4 @@ if __name__ == '__main__':
     if so: V = pd.read_csv(csv)
     else: V = varrer(P); V.to_csv(csv, index=False); print(csv, len(V))
     if '--so-csv' not in a: planilhas(V, P, since, tag)
-    print(f'gap: {C.GAP_STOP} | folga do stop: {C.FIB} | meses: {MONTHS} | sorteio: {SPLIT_MODO} | desde {since}')
+    print(f'filtro: {C.FILTRO} | gap: {C.GAP_STOP} | folga do stop: {C.FIB} | meses: {MONTHS} | sorteio: {SPLIT_MODO} | desde {since}')
