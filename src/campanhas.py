@@ -2,6 +2,8 @@
 Filtro: MM50 diária subindo (MM50 > MM50 de 4 pregões atrás), medida no último candle fechado antes da entrada.
   CAMP_FILTRO=lens: em vez da MM50, o indicador LENS em ALTA (estado 1) no último candle fechado; lens12: ALTA ou ALTA SUAVE
   (1 ou 2); mm50_lens: MM50 subindo e o LENS fora de BAIXA (estado diferente de -1 e -2; sem leitura do LENS vale só a MM50).
+  Em estudo: mm20 (MM20 subindo), acima50 (fechamento acima da MM50), mm50ou20 (MM50 ou MM20 subindo), mm50ouacima
+  (MM50 subindo, ou fechamento acima da MM50 com a MM20 subindo).
   Estados lidos dia a dia só com as velas até o dia (src/lens_estados.py, cache em results/lens/).
 Gatilhos (compra por ordem stop 1 tick acima do preço de gatilho; tick = min(0,01; 0,05% do preço)):
   123     fundo de 3 candles (mínima do meio < vizinhas); gatilho máx. do 3º; stop mín. do 2º
@@ -30,7 +32,10 @@ Saídas (cada teste roda com todas): topo (último topo diário acima da entrada
   sai no fechamento se fechar abaixo da abertura; depois, mínima do candle do gap com a folga; quantidade como em fases),
   intra (barras de 1h: mínima real até a entrada, com folga de 0,14 da faixa até a entrada; só onde há h1.csv).
   O stop vale sempre e sai no preço exato do stop; se o candle abre abaixo dele (pulou o preço), sai no fechamento desse
-  candle (vale também para o stop da saída por sinal). Saída por tempo após 260 pregões. Uma posição por vez por ativo; entradas só nos meses D.
+  candle (vale também para o stop da saída por sinal).
+  Saídas em estudo (fora de EXITS, só nos scripts de pernas): pivo (stop sobe para a mínima com folga de cada fundo de 123
+  confirmado depois da entrada; sem alvo), s95pivo (regra do stoch95_8, mas quando ela manda sair o stop passa para o último
+  fundo e segue os fundos seguintes), mm20 / mme8 (sai no fechamento abaixo da MM20 / MME8). Saída por tempo após 260 pregões. Uma posição por vez por ativo; entradas só nos meses D.
 uso: python src/campanhas.py [--desde AAAA-MM-DD] [TICKER ...]   (sem tickers = todos de data/)"""
 import os, sys, glob, numpy as np, pandas as pd
 from concurrent.futures import ProcessPoolExecutor
@@ -80,6 +85,12 @@ def prep(df):
             ok = {1} if FILTRO == 'lens' else {1, 2}
             d['trend'] = np.array([E.get(x) in ok for x in dts])
     d['ema'] = c.ewm(span=8, adjust=False).mean().values
+    d['sma20'] = c.rolling(20).mean().values
+    if FILTRO in ('mm20', 'acima50', 'mm50ou20', 'mm50ouacima'):   # filtros em estudo (pernas de alta)
+        s20, cl = d['sma20'], d['c']
+        up20 = np.r_[[False] * 4, s20[4:] > s20[:-4]]; above = cl > sma
+        d['trend'] = {'mm20': up20, 'acima50': above, 'mm50ou20': d['trend'] | up20,
+                      'mm50ouacima': d['trend'] | (above & up20)}[FILTRO]
     for n_, key in ((14, 'k'), (8, 'k8')):
         ll, hh = df.l.rolling(n_).min(), df.h.rolling(n_).max()
         d[key] = (100 * (df.c - ll) / (hh - ll)).rolling(3).mean().values
@@ -258,11 +269,14 @@ def stoch_rule(d, e, exit_kind):
 
 def sim_after(d, e, st, tg, exit_kind, sells_by_bar):
     o, h, l, c = d['o'], d['h'], d['l'], d['c']; n = len(c)
-    rule = stoch_rule(d, e, exit_kind)
-    kk = d['k8'] if exit_kind.endswith('_8') else d['k']
+    rule = stoch_rule(d, e, 'stoch95_8' if exit_kind == 's95pivo' else exit_kind)
+    kk = d['k8'] if exit_kind.endswith('_8') or exit_kind == 's95pivo' else d['k']
     armed = bool(kk[e - 1] >= 80 or kk[e] >= 80)
+    trail = exit_kind == 'pivo'   # pivo: stop sobe para cada fundo de 123 confirmado depois da entrada
     for j in range(e + 1, n):
         if j - e > MAXBARS: return j - 1, c[j - 1], 'tempo'
+        if exit_kind in ('pivo', 's95pivo') and j - 2 >= e and l[j - 2] < l[j - 3] and l[j - 2] < l[j - 1] and trail:
+            st = max(st, fib_low(h, l, j - 2))
         down = st
         if exit_kind == 'sinal':
             act = [g for s, g in sells_by_bar.get(j, []) if s >= e]
@@ -272,9 +286,15 @@ def sim_after(d, e, st, tg, exit_kind, sells_by_bar):
         for p, kind in (((l[j], 'L'), (h[j], 'H')) if c[j] >= o[j] else ((h[j], 'H'), (l[j], 'L'))):
             if kind == 'L' and p <= down: return j, down, 'stop' if down == st else 'sinal'
             if kind == 'H' and tg is not None and p >= tg: return j, tg, 'alvo'
+        if exit_kind in ('mm20', 'mme8') and c[j] < d['sma20' if exit_kind == 'mm20' else 'ema'][j]: return j, c[j], exit_kind
         if rule is not None:
             out, armed = rule(j, armed)
-            if out: return j, c[j], 'stoch'
+            if out and exit_kind == 's95pivo':
+                if not trail:   # stoch 95 chegou: em vez de sair, passa a seguir os fundos (o último fundo já formado)
+                    trail = True
+                    for b in range(j - 1, e - 1, -1):
+                        if l[b] < l[b - 1] and l[b] < l[b + 1]: st = max(st, fib_low(h, l, b)); break
+            elif out: return j, c[j], 'stoch'
     return None
 
 def stats(T, start, end):
