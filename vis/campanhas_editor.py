@@ -15,7 +15,8 @@ import campanhas as C, benchmark as BM
 
 # carteira 10k com redução, escolhidos pelo usuário na varredura de risco de 15 anos (12/11/2026)
 CART = ('carteira10k-r70:bvi+ssi+gap:stoch,carteira10k-r60:ssi+trapmm+gap:stoch,'
-        'carteira10k-r70:123+bvi+ssi+trapmm+gap:stoch,carteira10k-r50:inside+bvi+ssi+gap:stoch95_8')
+        'carteira10k-r70:123+bvi+ssi+trapmm+gap:stoch,carteira10k-r50:inside+bvi+ssi+gap:stoch95_8,'
+        'carteira10k-r100:inside+bvi+ssi+trapmm+gap:stoch95_8')
 SYMS = 'AAPL APP AVGO BRK.B GE IBKR ISRG LLY MA MNST MSFT NFLX NTRA NVDA WMT'
 a = sys.argv[1:]; since = '2011-11-11'; setups = CART   # 15 anos, como a varredura
 if '--desde' in a: k = a.index('--desde'); since = a[k + 1]; del a[k:k + 2]
