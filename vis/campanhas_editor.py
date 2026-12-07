@@ -187,7 +187,7 @@ let setupI=0,sym=D.syms[0],sel=null,mode=null,draft=null,hover=null,hoverY=null,
 const view={start:0,n:260};setSizing();
 // ---------- estado das edições (por setup e ativo) ----------
 const DM=new Set(D.dmonths||[]);
-const LC={1:'#1e9e4a',2:'#8fd3a4','-1':'#d03b3b','-2':'#e8a0a0',0:'#9b9a92',9:'#d9b84a'},LN={1:'ALTA',2:'ALTA SUAVE','-1':'BAIXA','-2':'BAIXA SUAVE',0:'LATERAL',9:'RUÍDO'};
+const LC={1:'#1e9e4a',2:'#8fd3a4','-1':'#d03b3b','-2':'#e8a0a0',0:'#e6b422',9:'#9b9a92'},LN={1:'ALTA',2:'ALTA SUAVE','-1':'BAIXA','-2':'BAIXA SUAVE',0:'LATERAL',9:'RUÍDO'};
 const KEY='campanhas-editor:'+D.since+':'+D.months;
 let ED={},CANSAVE=true;try{ED=JSON.parse(localStorage.getItem(KEY)||'{}');localStorage.setItem(KEY+':t','1')}catch(e){ED={};CANSAVE=false}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(ED))}catch(e){}}
@@ -230,7 +230,7 @@ $('bAll').onclick=()=>{const N=D.assets[sym].t.length;view.start=0;view.n=N+5;dr
 $('bCsv').onclick=()=>{const rows=[['ativo','setup','gatilho','entrada','preco_entrada','stop','saida','preco_saida','motivo','qtd','pnl_usd','editado']];
  for(const s of D.syms){const A=D.assets[s];for(const t of trades(setupI,s,true)){const q=qty(t);rows.push([s,D.setups[setupI].nome,t.k<0?'manual':KN[t.k],A.t[t.ei],t.ep,t.sp,A.t[t.xi],t.xp,t.removed?'removido':t.why,q,(q*(t.xp-t.ep)).toFixed(2),t.removed?'removido':(!t.orig?'adicionado':(t.modified?'alterado':''))])}}
  const b=new Blob([rows.map(r=>r.join(';')).join('\n')],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='campanhas_trades.csv';a.click()};
-function legend(){const k=D.setups[setupI].kinds;$('legend').innerHTML=D.kinds.map((_,i)=>`<span class="chip${k.includes(i)?'':' off'}"><i style="background:var(--k${i})"></i>${KN[i]}</span>`).join('')+`<span class="chip"><i style="background:var(--man)"></i>trade manual</span><span class="chip"><i style="background:var(--ma);height:3px"></i>MM50</span><span class="chip"><i style="background:var(--ema);height:3px"></i>MME8</span><span class="chip"><i style="background:var(--dbg);border:1px solid var(--axis)"></i>meses D (fundo)</span><span class="chip"><i style="background:#1e9e4a"></i><i style="background:#d03b3b"></i><i style="background:#9b9a92"></i>LENS (faixa): alta · baixa · lateral</span>`}
+function legend(){const k=D.setups[setupI].kinds;$('legend').innerHTML=D.kinds.map((_,i)=>`<span class="chip${k.includes(i)?'':' off'}"><i style="background:var(--k${i})"></i>${KN[i]}</span>`).join('')+`<span class="chip"><i style="background:var(--man)"></i>trade manual</span><span class="chip"><i style="background:var(--ma);height:3px"></i>MM50</span><span class="chip"><i style="background:var(--ema);height:3px"></i>MME8</span><span class="chip"><i style="background:var(--dbg);border:1px solid var(--axis)"></i>meses D (fundo)</span><span class="chip"><i style="background:#1e9e4a"></i><i style="background:#d03b3b"></i><i style="background:#e6b422"></i><i style="background:#9b9a92"></i>LENS (faixa): alta · baixa · lateral · ruído</span>`}
 // ---------- números ----------
 const f1=(v,suf='%',plus=true)=>v==null||!isFinite(v)?'–':((plus&&v>0?'+':'')+v.toFixed(1)+suf);
 const cls=v=>v>0?'pos':v<0?'neg':'';
