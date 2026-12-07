@@ -234,5 +234,42 @@ O LENS ajuda os setups sem gap (mesmo retorno mediano, DD mediano de 28% para 20
 
 Com o pool, o gap volta a somar e a `stoch95_8` domina (92 dos 100 melhores com DD até 28%). No melhor setup, MSTR (+148%), META (+95%), AVGO (+86%) e PLTR (+81%) fazem 410 dos 755 pontos, e 2021 e 2024 rendem +155% e +218%. A lista de ações foi montada em 2026, sabendo quais subiram: o resultado tem viés de seleção.
 
+### Validação final: pool de 5 com MM50 + LENS (07/12/2026)
+
+Configuração validada, que é o padrão a partir desta data:
+- Carteira de 10k com redução e pool de 5 entre as 38 ações (`CARTEIRA_POOL=5`).
+- Filtro `mm50_lens`, stop do gap `pct1` e folga de 0,14.
+- Sorteio `bloco3`, desde 11/11/2011.
+- Os 5 setups do editor foram escolhidos só com os meses D.
+
+Rodado depois em R e no período todo, com as 127 combinações × 14 saídas × riscos de 30 a 200 (`results/campanhas_carteira10k_pool5_D_R_todo.xlsx`). O período todo não é a soma de D e R: a carteira opera sem pausa.
+
+| | D | R | Período todo |
+|---|---|---|---|
+| Retorno mediano (DD mediano) | 199% (25%) | 130% (33%) | 317% (37%) |
+| Melhor com DD até 28% | +755% | +407% | +880% |
+| Média dos 20 melhores com DD até 28% | 705% | 373% | 795% |
+| Combinações positivas | 100% | 99,6% | 100% |
+| Benchmark: pool comprado e mantido (soma dos meses) | +292% | +211% | +503% |
+| Benchmark: 38 ações com peso igual (soma dos meses) | +209% | +179% | +388% |
+
+Setups do editor, todos com saída `stoch95_8`. Cada célula traz o retorno e, entre parênteses, o DD:
+
+| Setup | Risco | D | R | Período todo |
+|---|---|---|---|---|
+| Inside + SSI + Trap MM50 + Gap | 130 | +755% (27%) | +304% (45%) | +1.068% (45%) |
+| Inside + SSI + Gap | 120 | +735% (26%) | +308% (44%) | +1.012% (46%) |
+| Inside + Trap + SSI + Gap | 110 | +725% (27%) | +218% (49%) | +908% (51%) |
+| Inside + BVI + Trap MM50 + Gap | 170 | +724% (28%) | +375% (45%) | +1.099% (49%) |
+| Inside + Trap + SSI + Trap MM50 + Gap | 110 | +721% (27%) | +233% (43%) | +941% (48%) |
+
+Leitura:
+- O método se mantém fora da amostra: a correlação de ranking entre D e R é de 0,86, e o PF dos setups do editor fica em 1,4 a 1,7 nos meses R.
+- O retorno nos meses R é de 30% a 50% do retorno em D, o efeito esperado de escolher o melhor resultado em D.
+- O DD de 28% não se mantém fora do D. No período todo, o melhor setup do editor chega a 45%, com a pior fase em 2022–2023 (2022 fechou em −34%).
+- No período todo, o melhor com DD até 28% é Inside + Trap MM50 + Gap, `stoch95_8`, risco 80: +880% (DD 25%).
+- A lista de ações foi montada em 2026, sabendo quais subiram. O viés de seleção vale para os três períodos.
+- Os meses R agora estão usados: a configuração não tem mais amostra reservada.
+
 ## Dados
 `data/` e `results/` ficam fora do git: os dados são do TradingView e podem ser refeitos com `import_tv.py`.
