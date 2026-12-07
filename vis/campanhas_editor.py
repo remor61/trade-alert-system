@@ -2,6 +2,7 @@
 Clique num trade para remover/restaurar ou mudar a saída; "Novo trade" cria um trade (clique na entrada e na saída).
 O resultado do ativo, o total dos ativos e a tabela por ano são recalculados na hora com o mesmo sizing do backtest
 (risco mais perto de 100 USD dentro de 85–115, banca 10.000 por ativo). As edições ficam no navegador (localStorage).
+Faixa colorida embaixo do preço: estado do LENS em cada dia (src/lens_estados.py, sem olhar o futuro).
 Os trades vêm do backtest com os meses de MONTHS (padrão: D), desde 11/11/2011 (15 anos, como a varredura de risco). Benchmark por ativo: src/benchmark.py.
 Setups "carteira<banca>-r<risco>:gatilhos:saida" mostram os trades da carteira com banca única (src/carteira.py, com
 redução): quantidade fixa vinda da simulação (pode ser reduzida pelo caixa), risco alvo na faixa 0,85R–1,15R.
@@ -13,12 +14,15 @@ import numpy as np, pandas as pd
 from config import DATA_ROOT, RESULTS, MONTHS
 import campanhas as C, benchmark as BM
 from split import is_dev
+from lens_estados import carrega as lens_carrega
 
-# carteira 10k com redução, risco 100, escolhidos pelo usuário (06/12/2026; stop do gap entrada - 1%)
-CART = ('carteira10k-r100:trap+gap:stoch_8,carteira10k-r100:ssi+trapmm+gap:3R,'
-        'carteira10k-r100:bvi+ssi+trapmm:stoch95_8,carteira10k-r100:inside+bvi+ssi:stoch95_8,'
-        'carteira10k-r100:trap+ssi+gap:stoch_8')
-SYMS = 'AAPL APP AVGO BRK.B GE IBKR ISRG LLY MA MNST MSFT NFLX NTRA NVDA WMT'
+# carteira 10k com redução e pool de 5 ações entre as 38 da lista US Stocks, filtro MM50 + LENS fora de baixa (07/12/2026)
+CART = ('carteira10k-r130:inside+ssi+trapmm+gap:stoch95_8,carteira10k-r120:inside+ssi+gap:stoch95_8,'
+        'carteira10k-r110:inside+trap+ssi+gap:stoch95_8,carteira10k-r170:inside+bvi+trapmm+gap:stoch95_8,'
+        'carteira10k-r110:inside+trap+ssi+trapmm+gap:stoch95_8')
+os.environ.setdefault('CARTEIRA_POOL', '5')
+import pool as PL
+SYMS = PL.SYMS
 a = sys.argv[1:]; since = '2011-11-11'; setups = CART   # 15 anos, como a varredura
 if '--desde' in a: k = a.index('--desde'); since = a[k + 1]; del a[k:k + 2]
 if '--setups' in a: k = a.index('--setups'); setups = a[k + 1]; del a[k:k + 2]
@@ -45,6 +49,7 @@ if any(c for *_, c in SET):
         CT[i] = {(t[0], t[2], t[1]): (int(t[7]), int(t[10])) for t in T}
         print('carteira', c, '+'.join(kinds), ex, len(T), 'trades', f'{100 * sum(t[8] for t in T) / c[0]:+.1f}%', cnt)
 
+PMAP = PL.calcula(syms)[0]   # pool no fechamento de cada dia (vale para as entradas do dia seguinte)
 assets = {}
 for sym in syms:
     key = sym.replace('.', '_')
@@ -76,7 +81,7 @@ for sym in syms:
         else: T = C.backtest(d, buys, sells, kinds, ex, start)
         tr.append([[idx[t['edate']], idx[t['xdate']], C.KINDS.index(t['trig']), round(t['entry'], 4), round(t['stop_px'], 4),
                     None if t['tgt_px'] is None or t['tgt_px'] != t['tgt_px'] else round(t['tgt_px'], 4), round(t['exit'], 4), t['reason'], t['sbar'] - i0] + (list(t['q']) if 'q' in t else []) for t in T])
-    sl = slice(i0, n)
+    sl = slice(i0, n); LE = lens_carrega(key) or {}
     assets[sym] = dict(t=[str(x) for x in d['date'][sl]], o=d['o'][sl].round(4).tolist(), h=d['h'][sl].round(4).tolist(),
                        l=d['l'][sl].round(4).tolist(), c=d['c'][sl].round(4).tolist(),
                        ma=[None if v != v else round(v, 4) for v in d['sma'][sl]], start=str(start),
@@ -85,6 +90,8 @@ for sym in syms:
                        kd=[None if v != v else round(float(v), 1) for v in pd.Series(d['k']).rolling(3).mean().values[sl]],
                        k8=[None if v != v else round(float(v), 1) for v in d['k8'][sl]],
                        kd8=[None if v != v else round(float(v), 1) for v in pd.Series(d['k8']).rolling(3).mean().values[sl]],
+                       lens=[LE.get(x) for x in d['date'][sl]], filt=[int(x) for x in d['trend'][sl]],
+                       pool=[int(sym in PMAP.get(x, ())) for x in d['date'][sl]],
                        sig={str(k): sorted(v) for k, v in sig.items()}, trades=tr)
     print(sym, [len(x) for x in tr])
 
@@ -185,12 +192,14 @@ let setupI=0,sym=D.syms[0],sel=null,mode=null,draft=null,hover=null,hoverY=null,
 const view={start:0,n:260};setSizing();
 // ---------- estado das edições (por setup e ativo) ----------
 const DM=new Set(D.dmonths||[]);
+const LC={1:'#1e9e4a',2:'#8fd3a4','-1':'#d03b3b','-2':'#e8a0a0',0:'#e6b422',9:'#9b9a92'},LN={1:'ALTA',2:'ALTA SUAVE','-1':'BAIXA','-2':'BAIXA SUAVE',0:'LATERAL',9:'RUÍDO'};
 const KEY='campanhas-editor:'+D.since+':'+D.months;
 let ED={},CANSAVE=true;try{ED=JSON.parse(localStorage.getItem(KEY)||'{}');localStorage.setItem(KEY+':t','1')}catch(e){ED={};CANSAVE=false}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(ED))}catch(e){}}
 function ed(si,s){const k=D.setups[si].id+'|'+s;return ED[k]||(ED[k]={rm:{},mod:{},add:[]})}
 // trades efetivos: [{id,ei,xi,ep,sp,xp,k,why,tg,orig:bool,removed,modified}]
 // duração do trade: pregões da entrada até a saída (0 = sai no dia da entrada) e dias corridos
+const fd=d=>d?d.slice(8,10)+'-'+d.slice(5,7)+'-'+d.slice(0,4):d;   // data na tela: dd-mm-aaaa
 function dur(A,ei,xi){const p=xi-ei,c=Math.round((Date.parse(A.t[xi])-Date.parse(A.t[ei]))/864e5);return `${p} ${p===1?'pregão':'pregões'} (${c} ${c===1?'dia corrido':'dias corridos'})`}
 function trades(si,s,includeRemoved){const A=D.assets[s],E=ed(si,s),out=[];
  A.trades[si].forEach((t,i)=>{const id='o'+i,m=E.mod[id]||{};const r={id,ei:t[0],xi:m.xi??t[1],k:t[2],ep:m.ep??t[3],sp:m.sp??t[4],tg:t[5],xp:m.xp??t[6],s:t[8],q:t[9]!=null&&m.sp==null?t[9]:null,red:!!t[10],why:m.xi!=null||m.xp!=null?'manual':t[7],orig:true,removed:!!E.rm[id],modified:!!E.mod[id]};
@@ -225,9 +234,9 @@ function sigMap(si,s){const A=D.assets[s],ks=D.setups[si].kinds,M={};
  return M}
 $('bAll').onclick=()=>{const N=D.assets[sym].t.length;view.start=0;view.n=N+5;draw()};
 $('bCsv').onclick=()=>{const rows=[['ativo','setup','gatilho','entrada','preco_entrada','stop','saida','preco_saida','motivo','qtd','pnl_usd','editado']];
- for(const s of D.syms){const A=D.assets[s];for(const t of trades(setupI,s,true)){const q=qty(t);rows.push([s,D.setups[setupI].nome,t.k<0?'manual':KN[t.k],A.t[t.ei],t.ep,t.sp,A.t[t.xi],t.xp,t.removed?'removido':t.why,q,(q*(t.xp-t.ep)).toFixed(2),t.removed?'removido':(!t.orig?'adicionado':(t.modified?'alterado':''))])}}
+ for(const s of D.syms){const A=D.assets[s];for(const t of trades(setupI,s,true)){const q=qty(t);rows.push([s,D.setups[setupI].nome,t.k<0?'manual':KN[t.k],fd(A.t[t.ei]),t.ep,t.sp,fd(A.t[t.xi]),t.xp,t.removed?'removido':t.why,q,(q*(t.xp-t.ep)).toFixed(2),t.removed?'removido':(!t.orig?'adicionado':(t.modified?'alterado':''))])}}
  const b=new Blob([rows.map(r=>r.join(';')).join('\n')],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='campanhas_trades.csv';a.click()};
-function legend(){const k=D.setups[setupI].kinds;$('legend').innerHTML=D.kinds.map((_,i)=>`<span class="chip${k.includes(i)?'':' off'}"><i style="background:var(--k${i})"></i>${KN[i]}</span>`).join('')+`<span class="chip"><i style="background:var(--man)"></i>trade manual</span><span class="chip"><i style="background:var(--ma);height:3px"></i>MM50</span><span class="chip"><i style="background:var(--ema);height:3px"></i>MME8</span><span class="chip"><i style="background:var(--dbg);border:1px solid var(--axis)"></i>meses D (fundo)</span>`}
+function legend(){const k=D.setups[setupI].kinds;$('legend').innerHTML=D.kinds.map((_,i)=>`<span class="chip${k.includes(i)?'':' off'}"><i style="background:var(--k${i})"></i>${KN[i]}</span>`).join('')+`<span class="chip"><i style="background:var(--man)"></i>trade manual</span><span class="chip"><i style="background:var(--ma);height:3px"></i>MM50</span><span class="chip"><i style="background:var(--ema);height:3px"></i>MME8</span><span class="chip"><i style="background:var(--dbg);border:1px solid var(--axis)"></i>meses D (fundo)</span><span class="chip"><i style="background:#1e9e4a"></i><i style="background:#d03b3b"></i><i style="background:#e6b422"></i><i style="background:#9b9a92"></i>LENS (faixa): alta · baixa · lateral · ruído</span><span class="chip"><i style="background:#3b6fd4"></i>no pool (faixa azul)</span>`}
 // ---------- números ----------
 const f1=(v,suf='%',plus=true)=>v==null||!isFinite(v)?'–':((plus&&v>0?'+':'')+v.toFixed(1)+suf);
 const cls=v=>v>0?'pos':v<0?'neg':'';
@@ -254,8 +263,8 @@ const fp=v=>v==null?'–':(+v).toFixed(2);
 function panel(){const P=$('panel'),A=D.assets[sym];
  if(mode==='new1'||mode==='new2'){const d=draft||{};
   P.innerHTML=`<h2>Novo trade</h2><div class="hint">${mode==='new1'?'Clique no candle de entrada.':'Clique no candle de saída (depois da entrada).'}</div>`+
-  (d.ei!=null?`<div class="form" style="margin-top:8px"><span>Entrada</span><b>${A.t[d.ei]}</b><span>Preço entrada</span><input id="fEp" value="${fp(d.ep)}"><span>Stop</span><input id="fSp" value="${fp(d.sp)}">`+
-   (d.xi!=null?`<span>Saída</span><b>${A.t[d.xi]}</b><span>Preço saída</span><input id="fXp" value="${fp(d.xp)}">`:'')+'</div>':'')+
+  (d.ei!=null?`<div class="form" style="margin-top:8px"><span>Entrada</span><b>${fd(A.t[d.ei])}</b><span>Preço entrada</span><input id="fEp" value="${fp(d.ep)}"><span>Stop</span><input id="fSp" value="${fp(d.sp)}">`+
+   (d.xi!=null?`<span>Saída</span><b>${fd(A.t[d.xi])}</b><span>Preço saída</span><input id="fXp" value="${fp(d.xp)}">`:'')+'</div>':'')+
   `<div class="row">${d.xi!=null?'<button id="fAdd" class="on">Adicionar trade</button>':''}<button id="fCancel">Cancelar</button></div><div class="hint" id="fErr"></div>`;
   $('fCancel').onclick=()=>{mode=null;draft=null;refresh()};
   if(d.xi!=null)$('fAdd').onclick=()=>{const ep=+$('fEp').value,sp=+$('fSp').value,xp=+$('fXp').value;
@@ -266,8 +275,8 @@ function panel(){const P=$('panel'),A=D.assets[sym];
  if(!T){P.innerHTML='<h2>Trade</h2><div class="hint">Clique num trade no gráfico.</div>';return}
  const q=qty(T),pl=q*(T.xp-T.ep);
  P.innerHTML=`<h2>Trade ${T.k<0?'manual':KN[T.k]}${T.removed?'<span class="tag">removido</span>':''}${T.modified?'<span class="tag">alterado</span>':''}${!T.orig?'<span class="tag">adicionado</span>':''}</h2>
- <div class="form"><span>Entrada</span><b>${A.t[T.ei]} · ${fp(T.ep)}</b><span>Stop</span><input id="fSp" value="${fp(T.sp)}">
- ${T.tg!=null?`<span>Alvo original</span><b>${fp(T.tg)}</b>`:''}<span>Saída</span><b id="fXd">${A.t[T.xi]}</b><span>Preço saída</span><input id="fXp" value="${fp(T.xp)}">
+ <div class="form"><span>Entrada</span><b>${fd(A.t[T.ei])} · ${fp(T.ep)}</b><span>Stop</span><input id="fSp" value="${fp(T.sp)}">
+ ${T.tg!=null?`<span>Alvo original</span><b>${fp(T.tg)}</b>`:''}<span>Saída</span><b id="fXd">${fd(A.t[T.xi])}</b><span>Preço saída</span><input id="fXp" value="${fp(T.xp)}">
  <span>Duração</span><b>${dur(A,T.ei,T.xi)}</b><span>Motivo</span><b>${T.why}</b><span>Quantidade</span><b>${q}${T.red?' (reduzida: faltou caixa)':''}</b><span>Resultado</span><b class="${cls(pl)}">${(pl>0?'+':'')+pl.toFixed(0)} USD · ${(pl>0?'+':'')+(100*pl/BANK).toFixed(2)}% da banca</b></div>
  <div class="row">${T.removed?'<button id="fRestore">Restaurar</button>':`<button id="fApply">Aplicar preços</button><button id="fRm">Remover</button>`}
  ${T.modified?'<button id="fUndo">Voltar ao original</button>':''}<button id="fClose">Fechar</button></div><div class="hint" id="fErr">${T.removed?'':'Para mudar a saída: arraste a bolinha ● ou clique num candle depois da entrada (o preço é o do clique, dentro da máxima/mínima do candle). Esc fecha.'}</div>`;
@@ -295,6 +304,9 @@ function draw(){rc();const A=D.assets[sym],a=Math.max(0,Math.floor(view.start)),
  const raw=(hi-lo)/6,m=10**Math.floor(Math.log10(raw)),st=[1,2,5,10].map(x=>x*m).find(x=>x>=raw);
  ctx.strokeStyle=css.grid;ctx.lineWidth=1;ctx.fillStyle=css.muted;for(let v=Math.ceil(lo/st)*st;v<=hi;v+=st){const y=Math.round(yOf(v))+.5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(PW(),y);ctx.stroke();ctx.fillText(v>=100?v.toFixed(0):v.toFixed(2),PW()+6,y+4)}
  let lm=null;for(let i=a;i<=b;i++){const mo=A.t[i].slice(0,7);if(mo!==lm){const mm=+mo.slice(5);if(i>a&&(view.n<160||mm===1||(view.n<500&&mm%3===1))){ctx.fillStyle=css.muted;ctx.fillText(mm===1?mo.slice(0,4):mo.slice(5)+'/'+mo.slice(2,4),xOf(i)-8,H-7)}lm=mo}}
+ // faixa do LENS (estado de cada dia lido só com as velas até ele, como no filtro)
+ if(A.pool){const y0=MH-17;ctx.fillStyle='#3b6fd4';for(let i=a;i<=b;i++)if(A.pool[i])ctx.fillRect(xOf(i)-bwv/2,y0,Math.max(1,bwv+.5),6)}
+ if(A.lens){const y0=MH-9;for(let i=a;i<=b;i++){const e=A.lens[i];if(e==null)continue;ctx.fillStyle=LC[e];ctx.fillRect(xOf(i)-bwv/2,y0,Math.max(1,bwv+.5),7)}}
  // painel do Slow Stoch do setup (14/3 ou 8/3; %K e %D 3), com 20/80 e os níveis da saída tracejados
  const S8=D.setups[setupI].k8,KK=S8?A.k8:A.k,KD=S8?A.kd8:A.kd;
  ctx.strokeStyle=css.axis;ctx.beginPath();ctx.moveTo(0,MH+.5);ctx.lineTo(PW(),MH+.5);ctx.stroke();
@@ -326,7 +338,7 @@ function draw(){rc();const A=D.assets[sym],a=Math.max(0,Math.floor(view.start)),
   if(hoverY!=null&&hoverY>=TOP&&hoverY<=H-TA){const y=Math.round(hoverY)+.5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(PW(),y);ctx.stroke();ctx.setLineDash([]);
    if(hoverY<MH){const v=pOf(hoverY);lab(v>=1000?v.toFixed(1):v.toFixed(2),PW()+1,hoverY,'l')}
    else if(hoverY>MH+8){const k=(1-(hoverY-MH-8)/(SH-14))*100;if(k>=0&&k<=100)lab(k.toFixed(1),PW()+1,hoverY,'l')}}
-  ctx.setLineDash([]);lab(A.t[hover],x,H-TA/2,'c')}}
+  ctx.setLineDash([]);lab(fd(A.t[hover]),x,H-TA/2,'c')}}
 function hit(px,py){let best=null,bd=10;for(const t of trades(setupI,sym,true)){const x1=xOf(t.ei),y1=yOf(t.ep),x2=xOf(t.xi),y2=yOf(t.xp);
   const dx=x2-x1,dy=y2-y1,L=dx*dx+dy*dy;let u=L?((px-x1)*dx+(py-y1)*dy)/L:0;u=Math.max(0,Math.min(1,u));const d=Math.hypot(px-(x1+u*dx),py-(y1+u*dy));if(d<bd){bd=d;best=t}}return best}
 function idxAt(px){return Math.round(view.start+px/bw()-.5)}
@@ -340,12 +352,12 @@ cv.addEventListener('pointerdown',e=>{const r=cv.getBoundingClientRect(),px=e.cl
  drag={x:e.clientX,y:e.clientY,s:view.start,moved:false}});
 cv.addEventListener('pointermove',e=>{const r=cv.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
  hoverY=py;if(xdrag){const T=trades(setupI,sym,true).find(t=>t.id===xdrag.id);const[i,p]=exitAt(T,px,py);xdrag.xi=i;xdrag.xp=p;hover=i;draw();
-  const q=qty(T),pl=q*(p-T.ep),A=D.assets[sym];tip.innerHTML=`Saída: <b>${A.t[i]}</b> · ${fp(p)} · ${dur(A,T.ei,i)}<br>Resultado: <b class="${cls(pl)}">${(pl>0?'+':'')+pl.toFixed(0)} USD · ${(pl>0?'+':'')+(100*pl/BANK).toFixed(2)}% da banca</b>`;
+  const q=qty(T),pl=q*(p-T.ep),A=D.assets[sym];tip.innerHTML=`Saída: <b>${fd(A.t[i])}</b> · ${fp(p)} · ${dur(A,T.ei,i)}<br>Resultado: <b class="${cls(pl)}">${(pl>0?'+':'')+pl.toFixed(0)} USD · ${(pl>0?'+':'')+(100*pl/BANK).toFixed(2)}% da banca</b>`;
   tip.style.display='block';tip.style.left=Math.min(px+14,box.clientWidth-tip.offsetWidth)+'px';tip.style.top=Math.max(0,py-50)+'px';cv.style.cursor='grabbing';return}
  if(drag){if(Math.abs(e.clientX-drag.x)>4)drag.moved=true;if(drag.moved){view.start=drag.s-(e.clientX-drag.x)/bw();clamp();tip.style.display='none';draw();return}}
  const i=idxAt(px),A=D.assets[sym];if(i>=0&&i<N()&&px<PW()){hover=i;draw();const t=mode?null:hit(px,py);
-  let h=`<b>${A.t[i]}</b><br>A ${fp(A.o[i])} · M ${fp(A.h[i])} · m ${fp(A.l[i])} · F ${fp(A.c[i])}`;const sg=sigMap(setupI,sym)[i]||[];if(sg.length)h+='<br>Sinal: '+sg.map(k=>KN[k]).join(' · ');
-  if(t)h+=`<br>${t.removed?'(removido) ':''}Trade ${t.k<0?'manual':KN[t.k]}: ${A.t[t.ei]} ${fp(t.ep)} → ${A.t[t.xi]} ${fp(t.xp)} · clique para editar`;
+  let h=`<b>${fd(A.t[i])}</b><br>A ${fp(A.o[i])} · M ${fp(A.h[i])} · m ${fp(A.l[i])} · F ${fp(A.c[i])}`;const sg=sigMap(setupI,sym)[i]||[];if(sg.length)h+='<br>Sinal: '+sg.map(k=>KN[k]).join(' · ');if(A.lens){const e=A.lens[i];h+='<br>LENS: '+(e==null?'sem leitura':`<b style="color:${LC[e]}">${LN[e]}</b>`)+' · filtro no fechamento: '+(A.filt[i]?'libera':'bloqueia')}if(A.pool)h+='<br>Pool no fechamento: '+(A.pool[i]?'<b style="color:#3b6fd4">dentro</b>':'fora')
+  if(t)h+=`<br>${t.removed?'(removido) ':''}Trade ${t.k<0?'manual':KN[t.k]}: ${fd(A.t[t.ei])} ${fp(t.ep)} → ${fd(A.t[t.xi])} ${fp(t.xp)} · clique para editar`;
   if(mode==='new1')h+='<br><b>Clique para marcar a entrada</b>';if(mode==='new2'||mode==='exit')h+='<br><b>Clique para marcar a saída</b>';
   tip.innerHTML=h;tip.style.display='block';const R=box.getBoundingClientRect();let x=px+14,y=py+14;if(x+tip.offsetWidth>R.width)x=px-tip.offsetWidth-14;if(y+tip.offsetHeight>R.height)y=py-tip.offsetHeight-14;tip.style.left=Math.max(0,x)+'px';tip.style.top=Math.max(0,y)+'px';
   cv.style.cursor=mode?'crosshair':(hitExit(px,py)?'move':(t?'pointer':'crosshair'))}else{hover=null;hoverY=null;tip.style.display='none';draw()}});
