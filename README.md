@@ -191,5 +191,19 @@ Estratégia própria, sem relação com o setup Slow Stoch. Só compras, tudo no
     O retorno cresce com o risco até o limite de 200 em todas as bancas, mas o DD cresce mais: o melhor retorno ÷ DD fica nos riscos 30–50. Todas as 20 melhores combinações de cada banca e risco têm gap; a `stoch95_8` é a saída em 70% delas.
   - **Stop do gap no pivô de baixa** (testado e descartado em 11/11/2026): mínima do último fundo de 3 candles abaixo da mínima do candle da entrada. O stop fica mais longe (risco médio do Gap sozinho ~40 → ~80 USD a 10k) e a vantagem do gap some: retorno mediano das combinações com gap 106% → 62% (10k risco 100), melhor setup +210% (10k), +197% (15k), +183% (20k). Nenhum dos 679 gaps ficou sem pivô nos 300 candles anteriores. Resultados em `results/stop_pivo/`.
 
+### Configuração final da Campanhas (06/12/2026)
+
+Fechada pelo usuário em 06/12/2026. Carteira com banca única de 10.000 USD, com redução, risco 100 USD por trade (85–115), posição máxima 10.000 USD, desde 11/11/2011. Filtro MM50 subindo; stop com folga de 0,14 da amplitude do candle de referência; stop do gap entrada − 1%; stop pulado sai no fechamento; sorteio dos meses em blocos de 3 (`bloco3`). Setups no editor (`vis/campanhas_editor.py`):
+
+| Gatilhos | Saída | Meses D | Meses R |
+|---|---|---|---|
+| Trap + Gap | `stoch_8` | +467% (31,1%/ano, DD 25,1%, PF 1,71, 1.392 trades) | +277% (18,5%/ano, DD 41,7%, PF 1,43, 1.302 trades) |
+| SSI + Trap MM50 + Gap | 3R | +458% (30,6%/ano, DD 24,3%, PF 1,59, 1.431 trades) | +417% (27,8%/ano, DD 25,4%, PF 1,67, 1.256 trades) |
+| BVI + SSI + Trap MM50 | `stoch95_8` | +421% (28,1%/ano, DD 27,9%, PF 1,92, 878 trades) | +297% (19,8%/ano, DD 28,1%, PF 1,76, 796 trades) |
+| Inside + BVI + SSI | `stoch95_8` | +414% (27,6%/ano, DD 21,1%, PF 1,80, 1.075 trades) | +190% (12,6%/ano, DD 33,9%, PF 1,42, 980 trades) |
+| Trap + SSI + Gap | `stoch_8` | +498% (33,2%/ano, DD 27,5%, PF 1,62, 1.790 trades) | +223% (14,9%/ano, DD 38,0%, PF 1,33, 1.572 trades) |
+
+Benchmark (as 15 ações com peso igual, compradas e mantidas só nos meses do teste, retornos mensais somados): D +221,8%, R +189,1%. Varredura completa (127 combinações × 14 saídas × riscos 30–200): mediana D 236% (DD 33%), R 232% (DD 33%); todas as combinações positivas nos dois; os 20 melhores de D rendem em média 712% em D e 295% em R. Atenção: os meses R desta configuração foram vistos em 06/12/2026, antes de os setups finais Trap + SSI + Gap e a escolha do DD ≤ 28% serem feitos (`results/campanhas_carteira10k_D_x_R.xlsx`); a reserva não é totalmente limpa para essa escolha.
+
 ## Dados
 `data/` e `results/` ficam fora do git: os dados são do TradingView e podem ser refeitos com `import_tv.py`.
