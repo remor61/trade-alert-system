@@ -3,12 +3,13 @@ Clique num trade para remover/restaurar ou mudar a saída; "Novo trade" cria um 
 O resultado do ativo, o total dos ativos e a tabela por ano são recalculados na hora com o mesmo sizing do backtest
 (risco mais perto de 100 USD dentro de 85–115, banca 10.000 por ativo). As edições ficam no navegador (localStorage).
 Faixa colorida embaixo do preço: estado do LENS em cada dia (src/lens_estados.py, sem olhar o futuro).
-Os trades vêm do backtest com os meses de MONTHS (padrão: D), desde 11/11/2011 (15 anos, como a varredura de risco). Benchmark por ativo: src/benchmark.py.
+Os trades vêm do backtest com os meses de MONTHS (padrão do editor: ALL, o período todo; o fundo marca os meses D), desde 11/11/2011 (15 anos, como a varredura de risco). Benchmark por ativo: src/benchmark.py.
 Setups "carteira<banca>-r<risco>:gatilhos:saida" mostram os trades da carteira com banca única (src/carteira.py, com
 redução): quantidade fixa vinda da simulação (pode ser reduzida pelo caixa), risco alvo na faixa 0,85R–1,15R.
 uso: python vis/campanhas_editor.py [--desde AAAA-MM-DD] [--setups "bvi+ssi+gap:stoch,..."] [TICKER ...]
      -> results/campanhas_editor.html"""
 import os, sys, json
+os.environ.setdefault('MONTHS', 'ALL')   # o editor mostra o período todo (validação final de 07/12/2026); MONTHS=D para ver só os meses D
 here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(os.path.dirname(here), 'src'))
 import numpy as np, pandas as pd
 from config import DATA_ROOT, RESULTS, MONTHS
@@ -190,7 +191,7 @@ function setSizing(){CART=D.setups[setupI].cart;if(CART){BANK=CART.bank;RISK=CAR
 let setupI=0,sym=D.syms[0],sel=null,mode=null,draft=null,hover=null,hoverY=null,css={};
 const view={start:0,n:260};setSizing();
 // ---------- estado das edições (por setup e ativo) ----------
-const DM=new Set(D.dmonths||[]);
+const DM=new Set(D.dmonths||[]),ML=D.months==='ALL'?'no período todo':'nos meses '+D.months;
 const LC={1:'#1e9e4a',2:'#8fd3a4','-1':'#d03b3b','-2':'#e8a0a0',0:'#e6b422',9:'#9b9a92'},LN={1:'ALTA',2:'ALTA SUAVE','-1':'BAIXA','-2':'BAIXA SUAVE',0:'LATERAL',9:'RUÍDO'};
 const KEY='campanhas-editor:'+D.since+':'+D.months;
 let ED={},CANSAVE=true;try{ED=JSON.parse(localStorage.getItem(KEY)||'{}');localStorage.setItem(KEY+':t','1')}catch(e){ED={};CANSAVE=false}
@@ -249,9 +250,9 @@ function numbers(){const si=setupI;const mine=flat(si,sym);const sA=stats(mine,y
   y0=Math.min(y0,+new Date(D.assets[s].start));y1=Math.max(y1,+new Date(D.assets[s].t[D.assets[s].t.length-1]))}
  const sT=stats(all,(y1-y0)/864e5/365.25);
  $('tT').textContent=CART?'Carteira: banca única de '+CART.bank.toLocaleString('pt-BR')+' USD para os '+D.syms.length+' ativos (risco alvo '+CART.risk+')':'Total dos '+D.syms.length+' ativos (bancas somadas)';
- $('tilesT').innerHTML=tilesHTML(sT,`<div class="tile"><b>${per.filter(([,s])=>s.ret>0).length}/${D.syms.length}</b><span>ativos positivos</span></div><div class="tile"><b>${f1(D.bench['Todas (peso igual)'])}</b><span>ações (peso igual), soma dos meses ${D.months}</span></div>`+(CART?`<div class="tile"><b>${D.syms.reduce((n,s)=>n+trades(si,s).filter(t=>t.red&&t.q!=null).length,0)}</b><span>reduzidos (caixa)</span></div>`:''));
+ $('tilesT').innerHTML=tilesHTML(sT,`<div class="tile"><b>${per.filter(([,s])=>s.ret>0).length}/${D.syms.length}</b><span>ativos positivos</span></div><div class="tile"><b>${f1(D.bench['Todas (peso igual)'])}</b><span>ações (peso igual), soma ${ML}</span></div>`+(CART?`<div class="tile"><b>${D.syms.reduce((n,s)=>n+trades(si,s).filter(t=>t.red&&t.q!=null).length,0)}</b><span>reduzidos (caixa)</span></div>`:''));
  $('edits').textContent=(CART?'Trades e quantidades da simulação da carteira (com redução). Editar não refaz a carteira: remover um trade não libera caixa para outros; trade novo ou stop alterado usa o sizing do risco alvo. ':'')+(nEd?`${nEd} edição(ões) neste setup (removidos, alterados ou adicionados).`:'Sem edições neste setup: resultado igual ao do backtest.')+(CANSAVE?'':' Este visualizador não permite salvar: as edições se perdem ao recarregar (abra o arquivo no Chrome/Safari para salvar).');
- $('perAsset').innerHTML='<table><tr><th>Ativo</th><th>Trades</th><th>Retorno</th><th>DD</th><th>Ação nos meses '+D.months+'</th></tr>'+per.map(([s,st])=>`<tr${s===sym?' style="font-weight:600"':''}><td>${s}</td><td>${st.n}</td><td class="${cls(st.ret)}">${f1(st.ret)}</td><td>${f1(st.dd,'%',false)}</td><td class="${cls(D.bench[s])}">${f1(D.bench[s])}</td></tr>`).join('')+'</table><div class="hint">Ação nos meses: retorno da ação comprada e mantida só nos meses do teste, somado mês a mês (src/benchmark.py).</div>';
+ $('perAsset').innerHTML='<table><tr><th>Ativo</th><th>Trades</th><th>Retorno</th><th>DD</th><th>Ação '+ML+'</th></tr>'+per.map(([s,st])=>`<tr${s===sym?' style="font-weight:600"':''}><td>${s}</td><td>${st.n}</td><td class="${cls(st.ret)}">${f1(st.ret)}</td><td>${f1(st.dd,'%',false)}</td><td class="${cls(D.bench[s])}">${f1(D.bench[s])}</td></tr>`).join('')+'</table><div class="hint">Ação nos meses: retorno da ação comprada e mantida só nos meses do teste, somado mês a mês (src/benchmark.py).</div>';
  // por ano
  const yrs=[...new Set(all.map(t=>t.xd.slice(0,4)))].sort();
  const yr=(L,y)=>{const x=L.filter(t=>t.xd.slice(0,4)===y).sort((a,b)=>a.xd<b.xd?-1:1);const p=x.map(t=>t.p);return[100*p.reduce((a,b)=>a+b,0)/BANK,100*ddOf(p)/BANK,p.length]};
