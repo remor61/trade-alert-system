@@ -147,7 +147,8 @@ canvas{display:block;width:100%}
  box-shadow:0 2px 8px rgba(0,0,0,.12);display:none;white-space:nowrap;font-variant-numeric:tabular-nums}
 #mode{font-size:13px;color:var(--ink);min-height:1.4em}
 table{border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;width:100%}
-th,td{padding:3px 6px;border-bottom:1px solid var(--grid);text-align:right}th{color:var(--muted);font-weight:500}td:first-child,th:first-child{text-align:left}
+th,td{padding:3px 6px;border-bottom:1px solid var(--grid);text-align:right}
+#perAsset th,#perAsset td{padding:3px 3px}#perAsset{overflow-x:auto}th{color:var(--muted);font-weight:500}td:first-child,th:first-child{text-align:left}
 .pos{color:var(--win)}.neg{color:var(--loss)}
 .form{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;font-size:13px}
 .form span{color:var(--muted)}
@@ -252,7 +253,7 @@ function numbers(){const si=setupI;const mine=flat(si,sym);const sA=stats(mine,y
  $('tT').textContent=CART?'Carteira: banca única de '+CART.bank.toLocaleString('pt-BR')+' USD para os '+D.syms.length+' ativos (risco alvo '+CART.risk+')':'Total dos '+D.syms.length+' ativos (bancas somadas)';
  $('tilesT').innerHTML=tilesHTML(sT,`<div class="tile"><b>${per.filter(([,s])=>s.ret>0).length}/${D.syms.length}</b><span>ativos positivos</span></div><div class="tile"><b>${f1(D.bench['Todas (peso igual)'])}</b><span>ações (peso igual), soma ${ML}</span></div>`+(CART?`<div class="tile"><b>${D.syms.reduce((n,s)=>n+trades(si,s).filter(t=>t.red&&t.q!=null).length,0)}</b><span>reduzidos (caixa)</span></div>`:''));
  $('edits').textContent=(CART?'Trades e quantidades da simulação da carteira (com redução). Editar não refaz a carteira: remover um trade não libera caixa para outros; trade novo ou stop alterado usa o sizing do risco alvo. ':'')+(nEd?`${nEd} edição(ões) neste setup (removidos, alterados ou adicionados).`:'Sem edições neste setup: resultado igual ao do backtest.')+(CANSAVE?'':' Este visualizador não permite salvar: as edições se perdem ao recarregar (abra o arquivo no Chrome/Safari para salvar).');
- $('perAsset').innerHTML='<table><tr><th>Ativo</th><th>Trades</th><th>Retorno</th><th>DD</th><th>Ação '+ML+'</th></tr>'+per.map(([s,st])=>`<tr${s===sym?' style="font-weight:600"':''}><td>${s}</td><td>${st.n}</td><td class="${cls(st.ret)}">${f1(st.ret)}</td><td>${f1(st.dd,'%',false)}</td><td class="${cls(D.bench[s])}">${f1(D.bench[s])}</td></tr>`).join('')+'</table><div class="hint">Ação nos meses: retorno da ação comprada e mantida só nos meses do teste, somado mês a mês (src/benchmark.py).</div>';
+ $('perAsset').innerHTML='<table><tr><th>Ativo</th><th>Trades</th><th>Retorno</th><th>DD</th><th>Acerto</th><th>PF</th><th title="Ação '+ML+'">Ação</th></tr>'+per.map(([s,st])=>`<tr${s===sym?' style="font-weight:600"':''}><td>${s}</td><td>${st.n}</td><td class="${cls(st.ret)}">${f1(st.ret)}</td><td>${f1(st.dd,'%',false)}</td><td>${st.acerto==null?'–':st.acerto.toFixed(0)+'%'}</td><td>${st.pf==null?'–':st.pf.toFixed(2)}</td><td class="${cls(D.bench[s])}">${f1(D.bench[s])}</td></tr>`).join('')+'</table><div class="hint">Ação: retorno da ação comprada e mantida só nos meses do teste, somado mês a mês (src/benchmark.py). Acerto: % de trades com lucro. PF: soma dos lucros ÷ soma dos prejuízos, em USD.</div>';
  // por ano
  const yrs=[...new Set(all.map(t=>t.xd.slice(0,4)))].sort();
  const yr=(L,y)=>{const x=L.filter(t=>t.xd.slice(0,4)===y).sort((a,b)=>a.xd<b.xd?-1:1);const p=x.map(t=>t.p);return[100*p.reduce((a,b)=>a+b,0)/BANK,100*ddOf(p)/BANK,p.length]};
