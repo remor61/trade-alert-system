@@ -14,7 +14,7 @@ Gatilhos (compra por ordem stop 1 tick acima do preço de gatilho; tick = min(0,
   ssi     sombra superior ignorada: sombra superior >= 50% da amplitude; gatilho máx., acima da MME8; stop mín.
   trapmm  trap na MM50: mínima toca/fura a MM50 e fecha acima, vindo de fechamento acima; gatilho máx.; stop mín.
   gap     gap de baixa (abertura < mín. anterior); entrada quando volta à mín. anterior + 1 tick no próprio candle do gap;
-          stop na mínima do candle que fechou o gap conhecida até a entrada (candle de baixa: a abertura)
+          stop 1% abaixo da entrada (CAMP_GAP_STOP, abaixo)
 Saídas (cada teste roda com todas): topo (último topo diário acima da entrada, senão 2R), 2R, 3R,
   sinal (qualquer gatilho de venda espelhado formado depois da entrada), stoch (Slow Stoch 14/3 %K > 80 no fechamento).
   Variantes do Slow Stoch (%K no fechamento; sufixo _14 = 14/3, _8 = 8/3; "na entrada" = %K do último candle fechado antes dela):
@@ -25,8 +25,9 @@ Saídas (cada teste roda com todas): topo (último topo diário acima da entrada
                       entrada com %K < 70: sai com %K >= 80
   Stop com folga de Fibonacci (padrão desde 12/11/2026, CAMP_FIB=0.14): em vez da mínima exata do candle de referência,
   mínima - 0,14 x (máxima - mínima) desse candle (ex.: NVDA 29/07/2026, mín. 190,01 -> 189,02 com máx. 197,07).
-  Stop do gap (CAMP_GAP_STOP): atual (padrão: candle de alta = mínima do dia com a folga; de baixa = abertura; usa a cor do
-  candle, que só se sabe no fechamento), atr05 / atr1 (entrada - 0,5 / 1 ATR14 do dia anterior), pct1 (entrada - 1%),
+  Stop do gap (CAMP_GAP_STOP): pct1 (padrão desde 06/12/2026: entrada - 1%, sem olhar o futuro), atual (o padrão anterior:
+  candle de alta = mínima do dia com a folga; de baixa = abertura; usa a cor do candle, que só se sabe no fechamento),
+  atr05 / atr1 (entrada - 0,5 / 1 ATR14 do dia anterior),
   min5 (menor mínima dos 5 pregões anteriores com a folga, se abaixo da abertura; senão abertura - 1%), fases (no dia da
   entrada stop na abertura - 1 ATR; do dia seguinte em diante na mínima do candle do gap com a folga), fech (no dia da entrada
   sai no fechamento se fechar abaixo da abertura; depois, mínima do candle do gap com a folga; quantidade como em fases),
@@ -60,7 +61,7 @@ _MODE = os.environ.get('CAMP_GAP', '')
 INTRA = {'1h': 'h1.csv', '15m': 'm15.csv'}.get(_MODE.replace('_pior', ''))
 INTRA_PIOR = _MODE.endswith('_pior') and INTRA is not None
 FIB = float(os.environ.get('CAMP_FIB', '0.14'))   # folga do stop: mínima - FIB x amplitude do candle de referência
-GAP_STOP = os.environ.get('CAMP_GAP_STOP', 'atual')
+GAP_STOP = os.environ.get('CAMP_GAP_STOP', 'pct1')   # padrão desde 06/12/2026 (antes 'atual')
 FILTRO = os.environ.get('CAMP_FILTRO', 'mm50')
 if GAP_STOP == 'intra' and INTRA is None: INTRA = 'h1.csv'   # 1h só para o gap
 GAP_INTRA_SO = GAP_STOP == 'intra' and _MODE == ''

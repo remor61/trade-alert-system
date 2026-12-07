@@ -114,6 +114,7 @@ def planilhas(V, P, since, tag):
             f'Stops: mínima do candle de referência menos {C.FIB:g} x a amplitude dele (folga de Fibonacci). Stop do gap: regra "{C.GAP_STOP}" '
             + ('(meio = no dia da entrada, entrada - 50% da amplitude do candle anterior ao gap, no mínimo 1% do preço; do dia seguinte '
                'em diante, mínima do candle do gap com a folga; quantidade pelo stop do 1º dia). ' if C.GAP_STOP == 'meio' else
+               '(pct1 = entrada - 1%). ' if C.GAP_STOP == 'pct1' else
                '(atual = candle de alta: mínima do dia com a folga; candle de baixa: abertura). ') +
             'Sai no preço exato do stop; se o candle abre '
             'abaixo dele (pulou), sai no fechamento desse candle.',
