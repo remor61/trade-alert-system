@@ -199,6 +199,7 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(ED))}catch(e){}}
 function ed(si,s){const k=D.setups[si].id+'|'+s;return ED[k]||(ED[k]={rm:{},mod:{},add:[]})}
 // trades efetivos: [{id,ei,xi,ep,sp,xp,k,why,tg,orig:bool,removed,modified}]
 // duração do trade: pregões da entrada até a saída (0 = sai no dia da entrada) e dias corridos
+const fd=d=>d?d.slice(8,10)+'-'+d.slice(5,7)+'-'+d.slice(0,4):d;   // data na tela: dd-mm-aaaa
 function dur(A,ei,xi){const p=xi-ei,c=Math.round((Date.parse(A.t[xi])-Date.parse(A.t[ei]))/864e5);return `${p} ${p===1?'pregão':'pregões'} (${c} ${c===1?'dia corrido':'dias corridos'})`}
 function trades(si,s,includeRemoved){const A=D.assets[s],E=ed(si,s),out=[];
  A.trades[si].forEach((t,i)=>{const id='o'+i,m=E.mod[id]||{};const r={id,ei:t[0],xi:m.xi??t[1],k:t[2],ep:m.ep??t[3],sp:m.sp??t[4],tg:t[5],xp:m.xp??t[6],s:t[8],q:t[9]!=null&&m.sp==null?t[9]:null,red:!!t[10],why:m.xi!=null||m.xp!=null?'manual':t[7],orig:true,removed:!!E.rm[id],modified:!!E.mod[id]};
@@ -233,7 +234,7 @@ function sigMap(si,s){const A=D.assets[s],ks=D.setups[si].kinds,M={};
  return M}
 $('bAll').onclick=()=>{const N=D.assets[sym].t.length;view.start=0;view.n=N+5;draw()};
 $('bCsv').onclick=()=>{const rows=[['ativo','setup','gatilho','entrada','preco_entrada','stop','saida','preco_saida','motivo','qtd','pnl_usd','editado']];
- for(const s of D.syms){const A=D.assets[s];for(const t of trades(setupI,s,true)){const q=qty(t);rows.push([s,D.setups[setupI].nome,t.k<0?'manual':KN[t.k],A.t[t.ei],t.ep,t.sp,A.t[t.xi],t.xp,t.removed?'removido':t.why,q,(q*(t.xp-t.ep)).toFixed(2),t.removed?'removido':(!t.orig?'adicionado':(t.modified?'alterado':''))])}}
+ for(const s of D.syms){const A=D.assets[s];for(const t of trades(setupI,s,true)){const q=qty(t);rows.push([s,D.setups[setupI].nome,t.k<0?'manual':KN[t.k],fd(A.t[t.ei]),t.ep,t.sp,fd(A.t[t.xi]),t.xp,t.removed?'removido':t.why,q,(q*(t.xp-t.ep)).toFixed(2),t.removed?'removido':(!t.orig?'adicionado':(t.modified?'alterado':''))])}}
  const b=new Blob([rows.map(r=>r.join(';')).join('\n')],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='campanhas_trades.csv';a.click()};
 function legend(){const k=D.setups[setupI].kinds;$('legend').innerHTML=D.kinds.map((_,i)=>`<span class="chip${k.includes(i)?'':' off'}"><i style="background:var(--k${i})"></i>${KN[i]}</span>`).join('')+`<span class="chip"><i style="background:var(--man)"></i>trade manual</span><span class="chip"><i style="background:var(--ma);height:3px"></i>MM50</span><span class="chip"><i style="background:var(--ema);height:3px"></i>MME8</span><span class="chip"><i style="background:var(--dbg);border:1px solid var(--axis)"></i>meses D (fundo)</span><span class="chip"><i style="background:#1e9e4a"></i><i style="background:#d03b3b"></i><i style="background:#e6b422"></i><i style="background:#9b9a92"></i>LENS (faixa): alta · baixa · lateral · ruído</span><span class="chip"><i style="background:#3b6fd4"></i>no pool (faixa azul)</span>`}
 // ---------- números ----------
@@ -262,8 +263,8 @@ const fp=v=>v==null?'–':(+v).toFixed(2);
 function panel(){const P=$('panel'),A=D.assets[sym];
  if(mode==='new1'||mode==='new2'){const d=draft||{};
   P.innerHTML=`<h2>Novo trade</h2><div class="hint">${mode==='new1'?'Clique no candle de entrada.':'Clique no candle de saída (depois da entrada).'}</div>`+
-  (d.ei!=null?`<div class="form" style="margin-top:8px"><span>Entrada</span><b>${A.t[d.ei]}</b><span>Preço entrada</span><input id="fEp" value="${fp(d.ep)}"><span>Stop</span><input id="fSp" value="${fp(d.sp)}">`+
-   (d.xi!=null?`<span>Saída</span><b>${A.t[d.xi]}</b><span>Preço saída</span><input id="fXp" value="${fp(d.xp)}">`:'')+'</div>':'')+
+  (d.ei!=null?`<div class="form" style="margin-top:8px"><span>Entrada</span><b>${fd(A.t[d.ei])}</b><span>Preço entrada</span><input id="fEp" value="${fp(d.ep)}"><span>Stop</span><input id="fSp" value="${fp(d.sp)}">`+
+   (d.xi!=null?`<span>Saída</span><b>${fd(A.t[d.xi])}</b><span>Preço saída</span><input id="fXp" value="${fp(d.xp)}">`:'')+'</div>':'')+
   `<div class="row">${d.xi!=null?'<button id="fAdd" class="on">Adicionar trade</button>':''}<button id="fCancel">Cancelar</button></div><div class="hint" id="fErr"></div>`;
   $('fCancel').onclick=()=>{mode=null;draft=null;refresh()};
   if(d.xi!=null)$('fAdd').onclick=()=>{const ep=+$('fEp').value,sp=+$('fSp').value,xp=+$('fXp').value;
@@ -274,8 +275,8 @@ function panel(){const P=$('panel'),A=D.assets[sym];
  if(!T){P.innerHTML='<h2>Trade</h2><div class="hint">Clique num trade no gráfico.</div>';return}
  const q=qty(T),pl=q*(T.xp-T.ep);
  P.innerHTML=`<h2>Trade ${T.k<0?'manual':KN[T.k]}${T.removed?'<span class="tag">removido</span>':''}${T.modified?'<span class="tag">alterado</span>':''}${!T.orig?'<span class="tag">adicionado</span>':''}</h2>
- <div class="form"><span>Entrada</span><b>${A.t[T.ei]} · ${fp(T.ep)}</b><span>Stop</span><input id="fSp" value="${fp(T.sp)}">
- ${T.tg!=null?`<span>Alvo original</span><b>${fp(T.tg)}</b>`:''}<span>Saída</span><b id="fXd">${A.t[T.xi]}</b><span>Preço saída</span><input id="fXp" value="${fp(T.xp)}">
+ <div class="form"><span>Entrada</span><b>${fd(A.t[T.ei])} · ${fp(T.ep)}</b><span>Stop</span><input id="fSp" value="${fp(T.sp)}">
+ ${T.tg!=null?`<span>Alvo original</span><b>${fp(T.tg)}</b>`:''}<span>Saída</span><b id="fXd">${fd(A.t[T.xi])}</b><span>Preço saída</span><input id="fXp" value="${fp(T.xp)}">
  <span>Duração</span><b>${dur(A,T.ei,T.xi)}</b><span>Motivo</span><b>${T.why}</b><span>Quantidade</span><b>${q}${T.red?' (reduzida: faltou caixa)':''}</b><span>Resultado</span><b class="${cls(pl)}">${(pl>0?'+':'')+pl.toFixed(0)} USD · ${(pl>0?'+':'')+(100*pl/BANK).toFixed(2)}% da banca</b></div>
  <div class="row">${T.removed?'<button id="fRestore">Restaurar</button>':`<button id="fApply">Aplicar preços</button><button id="fRm">Remover</button>`}
  ${T.modified?'<button id="fUndo">Voltar ao original</button>':''}<button id="fClose">Fechar</button></div><div class="hint" id="fErr">${T.removed?'':'Para mudar a saída: arraste a bolinha ● ou clique num candle depois da entrada (o preço é o do clique, dentro da máxima/mínima do candle). Esc fecha.'}</div>`;
@@ -337,7 +338,7 @@ function draw(){rc();const A=D.assets[sym],a=Math.max(0,Math.floor(view.start)),
   if(hoverY!=null&&hoverY>=TOP&&hoverY<=H-TA){const y=Math.round(hoverY)+.5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(PW(),y);ctx.stroke();ctx.setLineDash([]);
    if(hoverY<MH){const v=pOf(hoverY);lab(v>=1000?v.toFixed(1):v.toFixed(2),PW()+1,hoverY,'l')}
    else if(hoverY>MH+8){const k=(1-(hoverY-MH-8)/(SH-14))*100;if(k>=0&&k<=100)lab(k.toFixed(1),PW()+1,hoverY,'l')}}
-  ctx.setLineDash([]);lab(A.t[hover],x,H-TA/2,'c')}}
+  ctx.setLineDash([]);lab(fd(A.t[hover]),x,H-TA/2,'c')}}
 function hit(px,py){let best=null,bd=10;for(const t of trades(setupI,sym,true)){const x1=xOf(t.ei),y1=yOf(t.ep),x2=xOf(t.xi),y2=yOf(t.xp);
   const dx=x2-x1,dy=y2-y1,L=dx*dx+dy*dy;let u=L?((px-x1)*dx+(py-y1)*dy)/L:0;u=Math.max(0,Math.min(1,u));const d=Math.hypot(px-(x1+u*dx),py-(y1+u*dy));if(d<bd){bd=d;best=t}}return best}
 function idxAt(px){return Math.round(view.start+px/bw()-.5)}
@@ -351,12 +352,12 @@ cv.addEventListener('pointerdown',e=>{const r=cv.getBoundingClientRect(),px=e.cl
  drag={x:e.clientX,y:e.clientY,s:view.start,moved:false}});
 cv.addEventListener('pointermove',e=>{const r=cv.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
  hoverY=py;if(xdrag){const T=trades(setupI,sym,true).find(t=>t.id===xdrag.id);const[i,p]=exitAt(T,px,py);xdrag.xi=i;xdrag.xp=p;hover=i;draw();
-  const q=qty(T),pl=q*(p-T.ep),A=D.assets[sym];tip.innerHTML=`Saída: <b>${A.t[i]}</b> · ${fp(p)} · ${dur(A,T.ei,i)}<br>Resultado: <b class="${cls(pl)}">${(pl>0?'+':'')+pl.toFixed(0)} USD · ${(pl>0?'+':'')+(100*pl/BANK).toFixed(2)}% da banca</b>`;
+  const q=qty(T),pl=q*(p-T.ep),A=D.assets[sym];tip.innerHTML=`Saída: <b>${fd(A.t[i])}</b> · ${fp(p)} · ${dur(A,T.ei,i)}<br>Resultado: <b class="${cls(pl)}">${(pl>0?'+':'')+pl.toFixed(0)} USD · ${(pl>0?'+':'')+(100*pl/BANK).toFixed(2)}% da banca</b>`;
   tip.style.display='block';tip.style.left=Math.min(px+14,box.clientWidth-tip.offsetWidth)+'px';tip.style.top=Math.max(0,py-50)+'px';cv.style.cursor='grabbing';return}
  if(drag){if(Math.abs(e.clientX-drag.x)>4)drag.moved=true;if(drag.moved){view.start=drag.s-(e.clientX-drag.x)/bw();clamp();tip.style.display='none';draw();return}}
  const i=idxAt(px),A=D.assets[sym];if(i>=0&&i<N()&&px<PW()){hover=i;draw();const t=mode?null:hit(px,py);
-  let h=`<b>${A.t[i]}</b><br>A ${fp(A.o[i])} · M ${fp(A.h[i])} · m ${fp(A.l[i])} · F ${fp(A.c[i])}`;const sg=sigMap(setupI,sym)[i]||[];if(sg.length)h+='<br>Sinal: '+sg.map(k=>KN[k]).join(' · ');if(A.lens){const e=A.lens[i];h+='<br>LENS: '+(e==null?'sem leitura':`<b style="color:${LC[e]}">${LN[e]}</b>`)+' · filtro no fechamento: '+(A.filt[i]?'libera':'bloqueia')}if(A.pool)h+='<br>Pool no fechamento: '+(A.pool[i]?'<b style="color:#3b6fd4">dentro</b>':'fora')
-  if(t)h+=`<br>${t.removed?'(removido) ':''}Trade ${t.k<0?'manual':KN[t.k]}: ${A.t[t.ei]} ${fp(t.ep)} → ${A.t[t.xi]} ${fp(t.xp)} · clique para editar`;
+  let h=`<b>${fd(A.t[i])}</b><br>A ${fp(A.o[i])} · M ${fp(A.h[i])} · m ${fp(A.l[i])} · F ${fp(A.c[i])}`;const sg=sigMap(setupI,sym)[i]||[];if(sg.length)h+='<br>Sinal: '+sg.map(k=>KN[k]).join(' · ');if(A.lens){const e=A.lens[i];h+='<br>LENS: '+(e==null?'sem leitura':`<b style="color:${LC[e]}">${LN[e]}</b>`)+' · filtro no fechamento: '+(A.filt[i]?'libera':'bloqueia')}if(A.pool)h+='<br>Pool no fechamento: '+(A.pool[i]?'<b style="color:#3b6fd4">dentro</b>':'fora')
+  if(t)h+=`<br>${t.removed?'(removido) ':''}Trade ${t.k<0?'manual':KN[t.k]}: ${fd(A.t[t.ei])} ${fp(t.ep)} → ${fd(A.t[t.xi])} ${fp(t.xp)} · clique para editar`;
   if(mode==='new1')h+='<br><b>Clique para marcar a entrada</b>';if(mode==='new2'||mode==='exit')h+='<br><b>Clique para marcar a saída</b>';
   tip.innerHTML=h;tip.style.display='block';const R=box.getBoundingClientRect();let x=px+14,y=py+14;if(x+tip.offsetWidth>R.width)x=px-tip.offsetWidth-14;if(y+tip.offsetHeight>R.height)y=py-tip.offsetHeight-14;tip.style.left=Math.max(0,x)+'px';tip.style.top=Math.max(0,y)+'px';
   cv.style.cursor=mode?'crosshair':(hitExit(px,py)?'move':(t?'pointer':'crosshair'))}else{hover=null;hoverY=null;tip.style.display='none';draw()}});
