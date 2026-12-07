@@ -16,10 +16,13 @@ import campanhas as C, benchmark as BM
 from split import is_dev
 from lens_estados import carrega as lens_carrega
 
-# carteira 10k com redução, setups sem gap com o filtro MM50 + LENS fora de baixa (06/12/2026)
-CART = ('carteira10k-r200:inside+trap+bvi+trapmm:stoch95_8,'
-        'carteira10k-r100:bvi+ssi+trapmm:stoch95_8,carteira10k-r100:inside+bvi+ssi:stoch95_8')
-SYMS = 'AAPL APP AVGO BRK.B GE IBKR ISRG LLY MA MNST MSFT NFLX NTRA NVDA WMT'
+# carteira 10k com redução e pool de 5 ações entre as 37 da lista US Stocks, filtro MM50 + LENS fora de baixa (07/12/2026)
+CART = ('carteira10k-r130:inside+ssi+trapmm+gap:stoch95_8,carteira10k-r120:inside+ssi+gap:stoch95_8,'
+        'carteira10k-r110:inside+trap+ssi+gap:stoch95_8,carteira10k-r170:inside+bvi+trapmm+gap:stoch95_8,'
+        'carteira10k-r110:inside+trap+ssi+trapmm+gap:stoch95_8')
+os.environ.setdefault('CARTEIRA_POOL', '5')
+import pool as PL
+SYMS = PL.SYMS
 a = sys.argv[1:]; since = '2011-11-11'; setups = CART   # 15 anos, como a varredura
 if '--desde' in a: k = a.index('--desde'); since = a[k + 1]; del a[k:k + 2]
 if '--setups' in a: k = a.index('--setups'); setups = a[k + 1]; del a[k:k + 2]
@@ -46,6 +49,7 @@ if any(c for *_, c in SET):
         CT[i] = {(t[0], t[2], t[1]): (int(t[7]), int(t[10])) for t in T}
         print('carteira', c, '+'.join(kinds), ex, len(T), 'trades', f'{100 * sum(t[8] for t in T) / c[0]:+.1f}%', cnt)
 
+PMAP = PL.calcula(syms)[0]   # pool no fechamento de cada dia (vale para as entradas do dia seguinte)
 assets = {}
 for sym in syms:
     key = sym.replace('.', '_')
@@ -87,6 +91,7 @@ for sym in syms:
                        k8=[None if v != v else round(float(v), 1) for v in d['k8'][sl]],
                        kd8=[None if v != v else round(float(v), 1) for v in pd.Series(d['k8']).rolling(3).mean().values[sl]],
                        lens=[LE.get(x) for x in d['date'][sl]], filt=[int(x) for x in d['trend'][sl]],
+                       pool=[int(sym in PMAP.get(x, ())) for x in d['date'][sl]],
                        sig={str(k): sorted(v) for k, v in sig.items()}, trades=tr)
     print(sym, [len(x) for x in tr])
 
@@ -230,7 +235,7 @@ $('bAll').onclick=()=>{const N=D.assets[sym].t.length;view.start=0;view.n=N+5;dr
 $('bCsv').onclick=()=>{const rows=[['ativo','setup','gatilho','entrada','preco_entrada','stop','saida','preco_saida','motivo','qtd','pnl_usd','editado']];
  for(const s of D.syms){const A=D.assets[s];for(const t of trades(setupI,s,true)){const q=qty(t);rows.push([s,D.setups[setupI].nome,t.k<0?'manual':KN[t.k],A.t[t.ei],t.ep,t.sp,A.t[t.xi],t.xp,t.removed?'removido':t.why,q,(q*(t.xp-t.ep)).toFixed(2),t.removed?'removido':(!t.orig?'adicionado':(t.modified?'alterado':''))])}}
  const b=new Blob([rows.map(r=>r.join(';')).join('\n')],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='campanhas_trades.csv';a.click()};
-function legend(){const k=D.setups[setupI].kinds;$('legend').innerHTML=D.kinds.map((_,i)=>`<span class="chip${k.includes(i)?'':' off'}"><i style="background:var(--k${i})"></i>${KN[i]}</span>`).join('')+`<span class="chip"><i style="background:var(--man)"></i>trade manual</span><span class="chip"><i style="background:var(--ma);height:3px"></i>MM50</span><span class="chip"><i style="background:var(--ema);height:3px"></i>MME8</span><span class="chip"><i style="background:var(--dbg);border:1px solid var(--axis)"></i>meses D (fundo)</span><span class="chip"><i style="background:#1e9e4a"></i><i style="background:#d03b3b"></i><i style="background:#e6b422"></i><i style="background:#9b9a92"></i>LENS (faixa): alta · baixa · lateral · ruído</span>`}
+function legend(){const k=D.setups[setupI].kinds;$('legend').innerHTML=D.kinds.map((_,i)=>`<span class="chip${k.includes(i)?'':' off'}"><i style="background:var(--k${i})"></i>${KN[i]}</span>`).join('')+`<span class="chip"><i style="background:var(--man)"></i>trade manual</span><span class="chip"><i style="background:var(--ma);height:3px"></i>MM50</span><span class="chip"><i style="background:var(--ema);height:3px"></i>MME8</span><span class="chip"><i style="background:var(--dbg);border:1px solid var(--axis)"></i>meses D (fundo)</span><span class="chip"><i style="background:#1e9e4a"></i><i style="background:#d03b3b"></i><i style="background:#e6b422"></i><i style="background:#9b9a92"></i>LENS (faixa): alta · baixa · lateral · ruído</span><span class="chip"><i style="background:#3b6fd4"></i>no pool (faixa azul)</span>`}
 // ---------- números ----------
 const f1=(v,suf='%',plus=true)=>v==null||!isFinite(v)?'–':((plus&&v>0?'+':'')+v.toFixed(1)+suf);
 const cls=v=>v>0?'pos':v<0?'neg':'';
@@ -299,6 +304,7 @@ function draw(){rc();const A=D.assets[sym],a=Math.max(0,Math.floor(view.start)),
  ctx.strokeStyle=css.grid;ctx.lineWidth=1;ctx.fillStyle=css.muted;for(let v=Math.ceil(lo/st)*st;v<=hi;v+=st){const y=Math.round(yOf(v))+.5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(PW(),y);ctx.stroke();ctx.fillText(v>=100?v.toFixed(0):v.toFixed(2),PW()+6,y+4)}
  let lm=null;for(let i=a;i<=b;i++){const mo=A.t[i].slice(0,7);if(mo!==lm){const mm=+mo.slice(5);if(i>a&&(view.n<160||mm===1||(view.n<500&&mm%3===1))){ctx.fillStyle=css.muted;ctx.fillText(mm===1?mo.slice(0,4):mo.slice(5)+'/'+mo.slice(2,4),xOf(i)-8,H-7)}lm=mo}}
  // faixa do LENS (estado de cada dia lido só com as velas até ele, como no filtro)
+ if(A.pool){const y0=MH-17;ctx.fillStyle='#3b6fd4';for(let i=a;i<=b;i++)if(A.pool[i])ctx.fillRect(xOf(i)-bwv/2,y0,Math.max(1,bwv+.5),6)}
  if(A.lens){const y0=MH-9;for(let i=a;i<=b;i++){const e=A.lens[i];if(e==null)continue;ctx.fillStyle=LC[e];ctx.fillRect(xOf(i)-bwv/2,y0,Math.max(1,bwv+.5),7)}}
  // painel do Slow Stoch do setup (14/3 ou 8/3; %K e %D 3), com 20/80 e os níveis da saída tracejados
  const S8=D.setups[setupI].k8,KK=S8?A.k8:A.k,KD=S8?A.kd8:A.kd;
@@ -349,7 +355,7 @@ cv.addEventListener('pointermove',e=>{const r=cv.getBoundingClientRect(),px=e.cl
   tip.style.display='block';tip.style.left=Math.min(px+14,box.clientWidth-tip.offsetWidth)+'px';tip.style.top=Math.max(0,py-50)+'px';cv.style.cursor='grabbing';return}
  if(drag){if(Math.abs(e.clientX-drag.x)>4)drag.moved=true;if(drag.moved){view.start=drag.s-(e.clientX-drag.x)/bw();clamp();tip.style.display='none';draw();return}}
  const i=idxAt(px),A=D.assets[sym];if(i>=0&&i<N()&&px<PW()){hover=i;draw();const t=mode?null:hit(px,py);
-  let h=`<b>${A.t[i]}</b><br>A ${fp(A.o[i])} · M ${fp(A.h[i])} · m ${fp(A.l[i])} · F ${fp(A.c[i])}`;const sg=sigMap(setupI,sym)[i]||[];if(sg.length)h+='<br>Sinal: '+sg.map(k=>KN[k]).join(' · ');if(A.lens){const e=A.lens[i];h+='<br>LENS: '+(e==null?'sem leitura':`<b style="color:${LC[e]}">${LN[e]}</b>`)+' · filtro no fechamento: '+(A.filt[i]?'libera':'bloqueia')}
+  let h=`<b>${A.t[i]}</b><br>A ${fp(A.o[i])} · M ${fp(A.h[i])} · m ${fp(A.l[i])} · F ${fp(A.c[i])}`;const sg=sigMap(setupI,sym)[i]||[];if(sg.length)h+='<br>Sinal: '+sg.map(k=>KN[k]).join(' · ');if(A.lens){const e=A.lens[i];h+='<br>LENS: '+(e==null?'sem leitura':`<b style="color:${LC[e]}">${LN[e]}</b>`)+' · filtro no fechamento: '+(A.filt[i]?'libera':'bloqueia')}if(A.pool)h+='<br>Pool no fechamento: '+(A.pool[i]?'<b style="color:#3b6fd4">dentro</b>':'fora')
   if(t)h+=`<br>${t.removed?'(removido) ':''}Trade ${t.k<0?'manual':KN[t.k]}: ${A.t[t.ei]} ${fp(t.ep)} → ${A.t[t.xi]} ${fp(t.xp)} · clique para editar`;
   if(mode==='new1')h+='<br><b>Clique para marcar a entrada</b>';if(mode==='new2'||mode==='exit')h+='<br><b>Clique para marcar a saída</b>';
   tip.innerHTML=h;tip.style.display='block';const R=box.getBoundingClientRect();let x=px+14,y=py+14;if(x+tip.offsetWidth>R.width)x=px-tip.offsetWidth-14;if(y+tip.offsetHeight>R.height)y=py-tip.offsetHeight-14;tip.style.left=Math.max(0,x)+'px';tip.style.top=Math.max(0,y)+'px';
