@@ -25,7 +25,7 @@ Backtest e monitoramento do setup de compra em sobrevenda do **Slow Stochastic 8
 | `src/carteira.py` | Campanhas em carteira: uma banca única de 10.000 USD para todos os ativos, sem alavancagem, com os sizings de risco 100 (85–115) e 50 (40–60); 127 combinações × 14 saídas (`results/campanhas_carteira10k_<sizing>_*`). |
 | `src/varredura_risco.py` | Varredura do risco por trade (30–200 USD) na carteira com redução, bancas de 10k, 15k e 20k: CSV de tudo e uma planilha por banca (`results/campanhas_carteira<banca>k_risco_<nome>.xlsx`), com benchmark (`python src/varredura_risco.py --desde 2011-11-11 --nome 15anos`). |
 | `src/benchmark.py` | Benchmark de todo teste: quanto cada ação rendeu, comprada e mantida, só nos meses do teste (soma dos retornos mensais e composto), por ação e todas com peso igual. |
-| `src/lens_estados.py` | Estado do indicador LENS (pacote externo em `LENS_PATH`, padrão `~/Downloads/LENS`, fora do git) em cada pregão, lendo só as 300 velas até o dia; cache em `results/lens/`. Usado pelo filtro `CAMP_FILTRO=lens`. |
+| `src/lens_estados.py` | Estado do indicador LENS (pacote externo em `LENS_PATH`, padrão `~/Downloads/LENS`, fora do git) em cada pregão, lendo só as 300 velas até o dia; cache em `results/lens/`. Usado pelo filtro padrão (`mm50_lens`) e por `CAMP_FILTRO=lens`. |
 | `src/planilha.py` | Formatação das planilhas para o Google Sheets: colunas com "%" viram porcentagem de verdade, USD com milhar. |
 | `tradingview/campanhas.pine` | Indicador do TradingView com os 7 gatilhos da Campanhas: candles coloridos por gatilho (mesma paleta do gráfico; o 123 pinta os 3 candles; o gap só quando fecha; label com todos os sinais quando o candle tem mais de um), compras executadas e, opcional, sinais de venda. |
 | `watchlist.txt` | Ativos da watchlist "US Stocks" do TradingView. |
@@ -79,7 +79,7 @@ Banca de 10.000 USD, risco de ~100 USD por trade: quantidade = ⌊100 ÷ (entrad
 
 Estratégia própria, sem relação com o setup Slow Stoch. Só compras, tudo no diário. Mesma banca, sizing e regra de meses D/R acima.
 
-- **Filtro**: MM50 diária subindo (MM50 > MM50 de 4 pregões atrás), medida no último candle fechado antes da entrada. O preço não precisa estar acima da média.
+- **Filtro** (padrão desde 06/12/2026, `CAMP_FILTRO=mm50_lens`): MM50 diária subindo (MM50 > MM50 de 4 pregões atrás) e o indicador LENS fora de BAIXA, os dois medidos no último candle fechado antes da entrada; sem leitura do LENS (menos de 300 velas) vale só a MM50. O preço não precisa estar acima da média. Precisa do pacote LENS (`LENS_PATH`) e do cache em `results/lens/`: depois de atualizar os dados, rode `python src/lens_estados.py` (o backtest para com erro se o cache estiver atrasado). Só a MM50, o padrão anterior: `CAMP_FILTRO=mm50`.
 - **Entrada**: ordem stop 1 tick acima do preço de gatilho (tick = 0,01, ou 0,05% do preço em preços muito baixos), no candle seguinte ao sinal.
 - **Gatilhos**:
   1. **123 de compra**: mínima do 2º candle abaixo das do 1º e do 3º; gatilho na máxima do 3º; stop na mínima do 2º.
@@ -204,6 +204,17 @@ Fechada pelo usuário em 06/12/2026. Carteira com banca única de 10.000 USD, co
 | Trap + SSI + Gap | `stoch_8` | +498% (33,2%/ano, DD 27,5%, PF 1,62, 1.790 trades) | +223% (14,9%/ano, DD 38,0%, PF 1,33, 1.572 trades) |
 
 Benchmark (as 15 ações com peso igual, compradas e mantidas só nos meses do teste, retornos mensais somados): D +221,8%, R +189,1%. Varredura completa (127 combinações × 14 saídas × riscos 30–200): mediana D 236% (DD 33%), R 232% (DD 33%); todas as combinações positivas nos dois; os 20 melhores de D rendem em média 712% em D e 295% em R. Atenção: os meses R desta configuração foram vistos em 06/12/2026, antes de os setups finais Trap + SSI + Gap e a escolha do DD ≤ 28% serem feitos (`results/campanhas_carteira10k_D_x_R.xlsx`); a reserva não é totalmente limpa para essa escolha.
+
+**Filtro MM50 + LENS fora de baixa como padrão (06/12/2026, depois da tabela acima; só meses D, 10k, 15 anos; `results/campanhas_carteira10k_filtros_mm50_lens.xlsx`).** Comparação dos três filtros:
+
+| | Só MM50 | MM50 + LENS fora de baixa | Só LENS em alta |
+|---|---|---|---|
+| Retorno mediano (DD mediano) | 236% (33%) | 199% (26%) | 155% (22%) |
+| Melhor com DD até 28% | +498% (SSI + Trap MM50 + Gap, 3R, risco 140) | **+622%** (Inside + Trap + BVI + Trap MM50, `stoch95_8`, risco 200) | +477% |
+| Média dos 20 melhores com DD até 28% | 483% | 520% | 406% |
+| Melhor com DD até 28%, sem gap / com gap | 476% / 498% | 622% / 410% | 425% / 477% |
+
+O LENS ajuda os setups sem gap (mesmo retorno mediano, DD mediano de 28% para 20%; 76% dos setups melhoram) e atrapalha o gap (só 9% melhoram), porque o gap compra quedas, quando o LENS costuma marcar baixa. Escolha do usuário: MM50 + LENS como padrão, operando sem gap se preciso. Setups do editor com o filtro novo (risco 100): Trap + Gap `stoch_8` +299% (DD 33%), SSI + Trap MM50 + Gap 3R +348% (DD 31%), BVI + SSI + Trap MM50 `stoch95_8` +398% (DD 25%), Inside + BVI + SSI `stoch95_8` +369% (DD 19%), Trap + SSI + Gap `stoch_8` +351% (DD 31%). Inside + Trap + BVI + Trap MM50 `stoch95_8` por risco: 100 → +393% (DD 15%), 150 → +498% (DD 23%), 200 → +622% (DD 28%). Benchmark: +222%.
 
 ## Dados
 `data/` e `results/` ficam fora do git: os dados são do TradingView e podem ser refeitos com `import_tv.py`.
