@@ -271,5 +271,15 @@ Leitura:
 - A lista de ações foi montada em 2026, sabendo quais subiram. O viés de seleção vale para os três períodos.
 - Os meses R agora estão usados: a configuração não tem mais amostra reservada.
 
+**Teste sem PLTR e MSTR antes de mar/2026 (07/12/2026, `POOL_LIBERA="PLTR:2026-03-01,MSTR:2026-03-01"`; não é padrão).** As duas só podem entrar no pool a partir de 01/03/2026 e, na prática, entram só em outubro de 2026. Isso tira parte do viés de seleção. Resultado em `results/campanhas_carteira10k_pool5_PLTR_MSTR_mar26.xlsx`:
+
+| | D | R | Período todo |
+|---|---|---|---|
+| Melhor com DD até 28% | +658% (antes +755%) | +414% (antes +407%) | +765% (antes +880%) |
+| Média dos 20 melhores com DD até 28% | 605% (antes 705%) | 385% (antes 373%) | 740% (antes 795%) |
+| Benchmark do pool (soma dos meses) | +268% (antes +292%) | +199% (antes +211%) | +467% (antes +503%) |
+
+Inside + SSI + Trap MM50 + Gap, `stoch95_8`, risco 130, continua o melhor em D: +658% (DD 27%), R +328% (DD 56%), período todo +960% (DD 49%).
+
 ## Dados
 `data/` e `results/` ficam fora do git: os dados são do TradingView e podem ser refeitos com `import_tv.py`.

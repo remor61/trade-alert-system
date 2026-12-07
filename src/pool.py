@@ -6,7 +6,7 @@ Verificado em todo fechamento (meses D e R), igual para todos os setups, sem olh
     semanas (MM50 de hoje ÷ MM50 de 5 x SEMANAS pregões atrás); sem candidata, a vaga fica aberta;
   - o pool do fechamento do dia t vale para as entradas do dia t+1; um trade aberto segue até a saída dele mesmo que a
     ação saia do pool (só não há entradas novas nela).
-Ações sem leitura do LENS (menos de 300 velas) não entram nem saem.
+Ações sem leitura do LENS (menos de 300 velas) não entram nem saem. POOL_LIBERA dá a data a partir da qual uma ação pode entrar.
 uso: python src/pool.py [--desde AAAA-MM-DD]  -> results/pool_<N>.csv (entradas e saídas do pool)"""
 import os, sys, numpy as np, pandas as pd
 here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, here)
@@ -19,6 +19,9 @@ SYMS = ('AMZN AVGO MSFT MNST DELL KO CAT NVDA GOOGL AMSC AAPL MU PLTR GE IREN EZ
 N = int(os.environ.get('POOL_N', 5))
 SEMANAS = int(os.environ.get('POOL_SEMANAS', 4))
 INICIO = pd.Timestamp('2011-11-10').date()   # último fechamento antes do início do backtest (11/11/2011)
+# POOL_LIBERA="PLTR:2026-03-01,MSTR:2026-03-01": a ação só pode entrar no pool a partir da data (antes fica de fora,
+# mesmo com dados); serve para tirar do teste ações que só estão na lista porque já se sabe que subiram
+LIBERA = {k: pd.Timestamp(v).date() for k, v in (x.split(':') for x in os.environ.get('POOL_LIBERA', '').split(',') if x)}
 
 def tabela(syms):
     """por data (calendário comum): fechamento, MM50, MM50 subindo, alta da MM50 em SEMANAS semanas e estado do LENS"""
@@ -47,6 +50,8 @@ def calcula(syms=None, desde=INICIO):
             if baixa.at[t, s] and abaixo3.at[t, s]: pool.remove(s); ev.append((t, s, 'sai', 'LENS em baixa e 3 fechamentos abaixo da MM50'))
         if len(pool) < N:
             ok = up.loc[t] & (c.loc[t] > sma.loc[t]) & c.loc[t].notna()
+            for s, d0 in LIBERA.items():
+                if s in ok.index and t < d0: ok[s] = False
             for st, nome in ((1, 'ALTA'), (2, 'ALTA SUAVE')):
                 cand = [s for s in syms if s not in pool and ok[s] and e.at[t, s] == st]
                 for s in sorted(cand, key=lambda x: -alta.at[t, x])[:N - len(pool)]:
