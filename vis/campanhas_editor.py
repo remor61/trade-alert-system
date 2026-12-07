@@ -12,6 +12,7 @@ here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.jo
 import numpy as np, pandas as pd
 from config import DATA_ROOT, RESULTS, MONTHS
 import campanhas as C, benchmark as BM
+from split import is_dev
 
 # carteira 10k com redução, risco 100, escolhidos pelo usuário (06/12/2026; stop do gap entrada - 1%)
 CART = ('carteira10k-r100:trap+gap:stoch_8,carteira10k-r100:ssi+trapmm+gap:3R,'
@@ -99,6 +100,7 @@ data = dict(kinds=C.KINDS, setups=[dict(id=(f'carteira{c[0] // 1000}k-r{c[1]}:' 
                                         kinds=[C.KINDS.index(x) for x in k], k8=e.endswith('_8'), lv=lv(e),
                                         cart=dict(bank=c[0], risk=c[1], lo=0.85 * c[1], hi=1.15 * c[1]) if c else None)
                                     for k, e, c in SET], syms=syms, assets=assets, months=MONTHS, since=str(since),
+            dmonths=sorted({str(m)[:7] for m in pd.period_range('2000-01', pd.Timestamp.today(), freq='M') if is_dev(np.array([m.start_time.date()]))[0]}),
             bench={r.ativo: round(100 * r.soma, 1) for r in BM.tabela(syms, since)[0].itertuples()})
 
 HTML = r"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -106,13 +108,13 @@ HTML = r"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta n
 <style>
 :root{--surface:#fcfcfb;--panel:#fff;--ink:#0b0b0b;--ink2:#52514b;--muted:#6f6e66;--grid:#e1e0d9;--axis:#c3c2b7;--candle:#8f8e86;
  --win:#006300;--loss:#d03b3b;--ma:#d9a400;--ema:#1e9e4a;--sel:#0b0b0b;--man:#52514b;
- --k0:#2a78d6;--k1:#eb6834;--k2:#1baf7a;--k3:#eda100;--k4:#e87ba4;--k5:#008300;--k6:#6250d6}
+ --k0:#2a78d6;--k1:#eb6834;--k2:#1baf7a;--k3:#eda100;--k4:#e87ba4;--k5:#008300;--k6:#6250d6;--dbg:#eef3fb}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--surface:#1a1a19;--panel:#222220;--ink:#f0efec;--ink2:#c3c2b7;--muted:#9b9a92;
  --grid:#2c2c2a;--axis:#383835;--candle:#77766f;--win:#0ca30c;--loss:#e66767;--ma:#e6b422;--ema:#3fbf6a;--sel:#f0efec;--man:#c3c2b7;
- --k0:#3987e5;--k1:#d95926;--k2:#199e70;--k3:#c98500;--k4:#d55181;--k5:#008300;--k6:#9085e9}}
+ --k0:#3987e5;--k1:#d95926;--k2:#199e70;--k3:#c98500;--k4:#d55181;--k5:#008300;--k6:#9085e9;--dbg:#27303b}}
 :root[data-theme="dark"]{color-scheme:dark;--surface:#1a1a19;--panel:#222220;--ink:#f0efec;--ink2:#c3c2b7;--muted:#9b9a92;--grid:#2c2c2a;--axis:#383835;
  --candle:#77766f;--win:#0ca30c;--loss:#e66767;--ma:#e6b422;--ema:#3fbf6a;--sel:#f0efec;--man:#c3c2b7;
- --k0:#3987e5;--k1:#d95926;--k2:#199e70;--k3:#c98500;--k4:#d55181;--k5:#008300;--k6:#9085e9}
+ --k0:#3987e5;--k1:#d95926;--k2:#199e70;--k3:#c98500;--k4:#d55181;--k5:#008300;--k6:#9085e9;--dbg:#27303b}
 *{box-sizing:border-box}
 body{margin:0;background:var(--surface);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
 .wrap{padding:16px;display:flex;flex-direction:column;gap:12px}
@@ -181,6 +183,7 @@ function setSizing(){CART=D.setups[setupI].cart;if(CART){BANK=CART.bank;RISK=CAR
 let setupI=0,sym=D.syms[0],sel=null,mode=null,draft=null,hover=null,hoverY=null,css={};
 const view={start:0,n:260};setSizing();
 // ---------- estado das edições (por setup e ativo) ----------
+const DM=new Set(D.dmonths||[]);
 const KEY='campanhas-editor:'+D.since+':'+D.months;
 let ED={},CANSAVE=true;try{ED=JSON.parse(localStorage.getItem(KEY)||'{}');localStorage.setItem(KEY+':t','1')}catch(e){ED={};CANSAVE=false}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(ED))}catch(e){}}
@@ -223,7 +226,7 @@ $('bAll').onclick=()=>{const N=D.assets[sym].t.length;view.start=0;view.n=N+5;dr
 $('bCsv').onclick=()=>{const rows=[['ativo','setup','gatilho','entrada','preco_entrada','stop','saida','preco_saida','motivo','qtd','pnl_usd','editado']];
  for(const s of D.syms){const A=D.assets[s];for(const t of trades(setupI,s,true)){const q=qty(t);rows.push([s,D.setups[setupI].nome,t.k<0?'manual':KN[t.k],A.t[t.ei],t.ep,t.sp,A.t[t.xi],t.xp,t.removed?'removido':t.why,q,(q*(t.xp-t.ep)).toFixed(2),t.removed?'removido':(!t.orig?'adicionado':(t.modified?'alterado':''))])}}
  const b=new Blob([rows.map(r=>r.join(';')).join('\n')],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='campanhas_trades.csv';a.click()};
-function legend(){const k=D.setups[setupI].kinds;$('legend').innerHTML=D.kinds.map((_,i)=>`<span class="chip${k.includes(i)?'':' off'}"><i style="background:var(--k${i})"></i>${KN[i]}</span>`).join('')+`<span class="chip"><i style="background:var(--man)"></i>trade manual</span><span class="chip"><i style="background:var(--ma);height:3px"></i>MM50</span><span class="chip"><i style="background:var(--ema);height:3px"></i>MME8</span>`}
+function legend(){const k=D.setups[setupI].kinds;$('legend').innerHTML=D.kinds.map((_,i)=>`<span class="chip${k.includes(i)?'':' off'}"><i style="background:var(--k${i})"></i>${KN[i]}</span>`).join('')+`<span class="chip"><i style="background:var(--man)"></i>trade manual</span><span class="chip"><i style="background:var(--ma);height:3px"></i>MM50</span><span class="chip"><i style="background:var(--ema);height:3px"></i>MME8</span><span class="chip"><i style="background:var(--dbg);border:1px solid var(--axis)"></i>meses D (fundo)</span>`}
 // ---------- números ----------
 const f1=(v,suf='%',plus=true)=>v==null||!isFinite(v)?'–':((plus&&v>0?'+':'')+v.toFixed(1)+suf);
 const cls=v=>v>0?'pos':v<0?'neg':'';
@@ -275,7 +278,7 @@ function panel(){const P=$('panel'),A=D.assets[sym];
   if(T.orig){E.mod[T.id]=Object.assign(E.mod[T.id]||{},{sp,xp})}else{Object.assign(E.add[+T.id.slice(1)],{sp,xp})}save();refresh()};
  if($('fUndo'))$('fUndo').onclick=()=>{delete E.mod[T.id];save();refresh()}}
 // ---------- gráfico ----------
-function rc(){const s=getComputedStyle(document.documentElement);['surface','panel','ink','ink2','muted','grid','axis','candle','win','loss','ma','ema','sel','man','k0','k1','k2','k3','k4','k5','k6'].forEach(k=>css[k]=s.getPropertyValue('--'+k).trim())}
+function rc(){const s=getComputedStyle(document.documentElement);['surface','panel','ink','ink2','muted','grid','axis','candle','win','loss','ma','ema','sel','man','k0','k1','k2','k3','k4','k5','k6','dbg'].forEach(k=>css[k]=s.getPropertyValue('--'+k).trim())}
 let W=0,H=0,AX=62,MH=0,SH=0;const TOP=10,TA=22;
 function size(){const r=devicePixelRatio||1;W=box.clientWidth;H=Math.max(440,Math.min(innerHeight-260,880));SH=Math.round(Math.max(90,Math.min(150,H*.2)));MH=H-SH-TA;cv.width=W*r;cv.height=H*r;cv.style.height=H+'px';ctx.setTransform(r,0,0,r,0,0);AX=W<600?50:62}
 const PW=()=>W-AX,N=()=>D.assets[sym].t.length,bw=()=>PW()/view.n,xOf=i=>(i-view.start+.5)*bw();let lo,hi;
@@ -287,6 +290,7 @@ const eff=t=>xdrag&&t.id===xdrag.id?Object.assign({},t,{xi:xdrag.xi,xp:xdrag.xp}
 function draw(){rc();const A=D.assets[sym],a=Math.max(0,Math.floor(view.start)),b=Math.min(N()-1,Math.ceil(view.start+view.n)),bwv=bw();
  lo=1/0;hi=-1/0;for(let i=a;i<=b;i++){lo=Math.min(lo,A.l[i]);hi=Math.max(hi,A.h[i])}const pd=(hi-lo)*.06||1;lo-=pd;hi+=pd;
  ctx.fillStyle=css.panel;ctx.fillRect(0,0,W,H);ctx.font='11px system-ui,sans-serif';
+ const inD=i=>DM.has(A.t[i].slice(0,7));ctx.fillStyle=css.dbg;for(let i=a;i<=b;i++){if(!inD(i))continue;let j=i;while(j<b&&inD(j+1))j++;const x0=Math.max(0,xOf(i)-bwv/2),x1=Math.min(PW(),xOf(j)+bwv/2);if(x1>x0)ctx.fillRect(x0,0,x1-x0,H-TA);i=j}
  const raw=(hi-lo)/6,m=10**Math.floor(Math.log10(raw)),st=[1,2,5,10].map(x=>x*m).find(x=>x>=raw);
  ctx.strokeStyle=css.grid;ctx.lineWidth=1;ctx.fillStyle=css.muted;for(let v=Math.ceil(lo/st)*st;v<=hi;v+=st){const y=Math.round(yOf(v))+.5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(PW(),y);ctx.stroke();ctx.fillText(v>=100?v.toFixed(0):v.toFixed(2),PW()+6,y+4)}
  let lm=null;for(let i=a;i<=b;i++){const mo=A.t[i].slice(0,7);if(mo!==lm){const mm=+mo.slice(5);if(i>a&&(view.n<160||mm===1||(view.n<500&&mm%3===1))){ctx.fillStyle=css.muted;ctx.fillText(mm===1?mo.slice(0,4):mo.slice(5)+'/'+mo.slice(2,4),xOf(i)-8,H-7)}lm=mo}}
@@ -301,7 +305,7 @@ function draw(){rc();const A=D.assets[sym],a=Math.max(0,Math.floor(view.start)),
  for(let i=a;i<=b;i++){const x=xOf(i),up=A.c[i]>=A.o[i];const sg=SM[i]||[];const col=sg.length?css['k'+sg[0]]:css.candle;
   ctx.strokeStyle=col;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(Math.round(x)+.5,yOf(A.h[i]));ctx.lineTo(Math.round(x)+.5,yOf(A.l[i]));ctx.stroke();
   const y1=yOf(Math.max(A.o[i],A.c[i])),y2=yOf(Math.min(A.o[i],A.c[i])),hh=Math.max(1,y2-y1);
-  if(bwv>2.5){if(up&&!sg.length){ctx.fillStyle=css.panel;ctx.fillRect(x-cw/2,y1,cw,hh);ctx.strokeRect(x-cw/2+.5,y1+.5,cw-1,Math.max(0,hh-1))}else{ctx.fillStyle=col;ctx.fillRect(x-cw/2,y1,cw,hh)}}
+  if(bwv>2.5){if(up&&!sg.length){ctx.fillStyle=inD(i)?css.dbg:css.panel;ctx.fillRect(x-cw/2,y1,cw,hh);ctx.strokeRect(x-cw/2+.5,y1+.5,cw-1,Math.max(0,hh-1))}else{ctx.fillStyle=col;ctx.fillRect(x-cw/2,y1,cw,hh)}}
   if(sg.length>1&&bwv>=7){ctx.fillStyle=css.ink2;ctx.textAlign='center';ctx.fillText(sg.map(k=>KN[k][0]).join(''),x,yOf(A.h[i])-4);ctx.textAlign='left'}}
  for(const t0 of trades(setupI,sym,true)){const t=eff(t0);if(t.xi<a-1||t.ei>b+1)continue;const xe=xOf(t.ei),xx=xOf(t.xi),ye=yOf(t.ep),yx=yOf(t.xp),win=t.xp>t.ep,isSel=t.id===sel;
   ctx.globalAlpha=t.removed?.25:1;
