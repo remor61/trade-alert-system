@@ -2,6 +2,7 @@
 Clique num trade para remover/restaurar ou mudar a saída; "Novo trade" cria um trade (clique na entrada e na saída).
 O resultado do ativo, o total dos ativos e a tabela por ano são recalculados na hora com o mesmo sizing do backtest
 (risco mais perto de 100 USD dentro de 85–115, banca 10.000 por ativo). As edições ficam no navegador (localStorage).
+Faixa colorida embaixo do preço: estado do LENS em cada dia (src/lens_estados.py, sem olhar o futuro).
 Os trades vêm do backtest com os meses de MONTHS (padrão: D), desde 11/11/2011 (15 anos, como a varredura de risco). Benchmark por ativo: src/benchmark.py.
 Setups "carteira<banca>-r<risco>:gatilhos:saida" mostram os trades da carteira com banca única (src/carteira.py, com
 redução): quantidade fixa vinda da simulação (pode ser reduzida pelo caixa), risco alvo na faixa 0,85R–1,15R.
@@ -13,6 +14,7 @@ import numpy as np, pandas as pd
 from config import DATA_ROOT, RESULTS, MONTHS
 import campanhas as C, benchmark as BM
 from split import is_dev
+from lens_estados import carrega as lens_carrega
 
 # carteira 10k com redução, setups sem gap com o filtro MM50 + LENS fora de baixa (06/12/2026)
 CART = ('carteira10k-r200:inside+trap+bvi+trapmm:stoch95_8,'
@@ -75,7 +77,7 @@ for sym in syms:
         else: T = C.backtest(d, buys, sells, kinds, ex, start)
         tr.append([[idx[t['edate']], idx[t['xdate']], C.KINDS.index(t['trig']), round(t['entry'], 4), round(t['stop_px'], 4),
                     None if t['tgt_px'] is None or t['tgt_px'] != t['tgt_px'] else round(t['tgt_px'], 4), round(t['exit'], 4), t['reason'], t['sbar'] - i0] + (list(t['q']) if 'q' in t else []) for t in T])
-    sl = slice(i0, n)
+    sl = slice(i0, n); LE = lens_carrega(key) or {}
     assets[sym] = dict(t=[str(x) for x in d['date'][sl]], o=d['o'][sl].round(4).tolist(), h=d['h'][sl].round(4).tolist(),
                        l=d['l'][sl].round(4).tolist(), c=d['c'][sl].round(4).tolist(),
                        ma=[None if v != v else round(v, 4) for v in d['sma'][sl]], start=str(start),
@@ -84,6 +86,7 @@ for sym in syms:
                        kd=[None if v != v else round(float(v), 1) for v in pd.Series(d['k']).rolling(3).mean().values[sl]],
                        k8=[None if v != v else round(float(v), 1) for v in d['k8'][sl]],
                        kd8=[None if v != v else round(float(v), 1) for v in pd.Series(d['k8']).rolling(3).mean().values[sl]],
+                       lens=[LE.get(x) for x in d['date'][sl]], filt=[int(x) for x in d['trend'][sl]],
                        sig={str(k): sorted(v) for k, v in sig.items()}, trades=tr)
     print(sym, [len(x) for x in tr])
 
@@ -184,6 +187,7 @@ let setupI=0,sym=D.syms[0],sel=null,mode=null,draft=null,hover=null,hoverY=null,
 const view={start:0,n:260};setSizing();
 // ---------- estado das edições (por setup e ativo) ----------
 const DM=new Set(D.dmonths||[]);
+const LC={1:'#1e9e4a',2:'#8fd3a4','-1':'#d03b3b','-2':'#e8a0a0',0:'#9b9a92',9:'#d9b84a'},LN={1:'ALTA',2:'ALTA SUAVE','-1':'BAIXA','-2':'BAIXA SUAVE',0:'LATERAL',9:'RUÍDO'};
 const KEY='campanhas-editor:'+D.since+':'+D.months;
 let ED={},CANSAVE=true;try{ED=JSON.parse(localStorage.getItem(KEY)||'{}');localStorage.setItem(KEY+':t','1')}catch(e){ED={};CANSAVE=false}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(ED))}catch(e){}}
@@ -226,7 +230,7 @@ $('bAll').onclick=()=>{const N=D.assets[sym].t.length;view.start=0;view.n=N+5;dr
 $('bCsv').onclick=()=>{const rows=[['ativo','setup','gatilho','entrada','preco_entrada','stop','saida','preco_saida','motivo','qtd','pnl_usd','editado']];
  for(const s of D.syms){const A=D.assets[s];for(const t of trades(setupI,s,true)){const q=qty(t);rows.push([s,D.setups[setupI].nome,t.k<0?'manual':KN[t.k],A.t[t.ei],t.ep,t.sp,A.t[t.xi],t.xp,t.removed?'removido':t.why,q,(q*(t.xp-t.ep)).toFixed(2),t.removed?'removido':(!t.orig?'adicionado':(t.modified?'alterado':''))])}}
  const b=new Blob([rows.map(r=>r.join(';')).join('\n')],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='campanhas_trades.csv';a.click()};
-function legend(){const k=D.setups[setupI].kinds;$('legend').innerHTML=D.kinds.map((_,i)=>`<span class="chip${k.includes(i)?'':' off'}"><i style="background:var(--k${i})"></i>${KN[i]}</span>`).join('')+`<span class="chip"><i style="background:var(--man)"></i>trade manual</span><span class="chip"><i style="background:var(--ma);height:3px"></i>MM50</span><span class="chip"><i style="background:var(--ema);height:3px"></i>MME8</span><span class="chip"><i style="background:var(--dbg);border:1px solid var(--axis)"></i>meses D (fundo)</span>`}
+function legend(){const k=D.setups[setupI].kinds;$('legend').innerHTML=D.kinds.map((_,i)=>`<span class="chip${k.includes(i)?'':' off'}"><i style="background:var(--k${i})"></i>${KN[i]}</span>`).join('')+`<span class="chip"><i style="background:var(--man)"></i>trade manual</span><span class="chip"><i style="background:var(--ma);height:3px"></i>MM50</span><span class="chip"><i style="background:var(--ema);height:3px"></i>MME8</span><span class="chip"><i style="background:var(--dbg);border:1px solid var(--axis)"></i>meses D (fundo)</span><span class="chip"><i style="background:#1e9e4a"></i><i style="background:#d03b3b"></i><i style="background:#9b9a92"></i>LENS (faixa): alta · baixa · lateral</span>`}
 // ---------- números ----------
 const f1=(v,suf='%',plus=true)=>v==null||!isFinite(v)?'–':((plus&&v>0?'+':'')+v.toFixed(1)+suf);
 const cls=v=>v>0?'pos':v<0?'neg':'';
@@ -294,6 +298,8 @@ function draw(){rc();const A=D.assets[sym],a=Math.max(0,Math.floor(view.start)),
  const raw=(hi-lo)/6,m=10**Math.floor(Math.log10(raw)),st=[1,2,5,10].map(x=>x*m).find(x=>x>=raw);
  ctx.strokeStyle=css.grid;ctx.lineWidth=1;ctx.fillStyle=css.muted;for(let v=Math.ceil(lo/st)*st;v<=hi;v+=st){const y=Math.round(yOf(v))+.5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(PW(),y);ctx.stroke();ctx.fillText(v>=100?v.toFixed(0):v.toFixed(2),PW()+6,y+4)}
  let lm=null;for(let i=a;i<=b;i++){const mo=A.t[i].slice(0,7);if(mo!==lm){const mm=+mo.slice(5);if(i>a&&(view.n<160||mm===1||(view.n<500&&mm%3===1))){ctx.fillStyle=css.muted;ctx.fillText(mm===1?mo.slice(0,4):mo.slice(5)+'/'+mo.slice(2,4),xOf(i)-8,H-7)}lm=mo}}
+ // faixa do LENS (estado de cada dia lido só com as velas até ele, como no filtro)
+ if(A.lens){const y0=MH-9;for(let i=a;i<=b;i++){const e=A.lens[i];if(e==null)continue;ctx.fillStyle=LC[e];ctx.fillRect(xOf(i)-bwv/2,y0,Math.max(1,bwv+.5),7)}}
  // painel do Slow Stoch do setup (14/3 ou 8/3; %K e %D 3), com 20/80 e os níveis da saída tracejados
  const S8=D.setups[setupI].k8,KK=S8?A.k8:A.k,KD=S8?A.kd8:A.kd;
  ctx.strokeStyle=css.axis;ctx.beginPath();ctx.moveTo(0,MH+.5);ctx.lineTo(PW(),MH+.5);ctx.stroke();
@@ -343,7 +349,7 @@ cv.addEventListener('pointermove',e=>{const r=cv.getBoundingClientRect(),px=e.cl
   tip.style.display='block';tip.style.left=Math.min(px+14,box.clientWidth-tip.offsetWidth)+'px';tip.style.top=Math.max(0,py-50)+'px';cv.style.cursor='grabbing';return}
  if(drag){if(Math.abs(e.clientX-drag.x)>4)drag.moved=true;if(drag.moved){view.start=drag.s-(e.clientX-drag.x)/bw();clamp();tip.style.display='none';draw();return}}
  const i=idxAt(px),A=D.assets[sym];if(i>=0&&i<N()&&px<PW()){hover=i;draw();const t=mode?null:hit(px,py);
-  let h=`<b>${A.t[i]}</b><br>A ${fp(A.o[i])} · M ${fp(A.h[i])} · m ${fp(A.l[i])} · F ${fp(A.c[i])}`;const sg=sigMap(setupI,sym)[i]||[];if(sg.length)h+='<br>Sinal: '+sg.map(k=>KN[k]).join(' · ');
+  let h=`<b>${A.t[i]}</b><br>A ${fp(A.o[i])} · M ${fp(A.h[i])} · m ${fp(A.l[i])} · F ${fp(A.c[i])}`;const sg=sigMap(setupI,sym)[i]||[];if(sg.length)h+='<br>Sinal: '+sg.map(k=>KN[k]).join(' · ');if(A.lens){const e=A.lens[i];h+='<br>LENS: '+(e==null?'sem leitura':`<b style="color:${LC[e]}">${LN[e]}</b>`)+' · filtro no fechamento: '+(A.filt[i]?'libera':'bloqueia')}
   if(t)h+=`<br>${t.removed?'(removido) ':''}Trade ${t.k<0?'manual':KN[t.k]}: ${A.t[t.ei]} ${fp(t.ep)} → ${A.t[t.xi]} ${fp(t.xp)} · clique para editar`;
   if(mode==='new1')h+='<br><b>Clique para marcar a entrada</b>';if(mode==='new2'||mode==='exit')h+='<br><b>Clique para marcar a saída</b>';
   tip.innerHTML=h;tip.style.display='block';const R=box.getBoundingClientRect();let x=px+14,y=py+14;if(x+tip.offsetWidth>R.width)x=px-tip.offsetWidth-14;if(y+tip.offsetHeight>R.height)y=py-tip.offsetHeight-14;tip.style.left=Math.max(0,x)+'px';tip.style.top=Math.max(0,y)+'px';
