@@ -26,6 +26,7 @@ Backtest e monitoramento do setup de compra em sobrevenda do **Slow Stochastic 8
 | `src/varredura_risco.py` | Varredura do risco por trade (30–200 USD) na carteira com redução, bancas de 10k, 15k e 20k: CSV de tudo e uma planilha por banca (`results/campanhas_carteira<banca>k_risco_<nome>.xlsx`), com benchmark (`python src/varredura_risco.py --desde 2011-11-11 --nome 15anos`). |
 | `src/benchmark.py` | Benchmark de todo teste: quanto cada ação rendeu, comprada e mantida, só nos meses do teste (soma dos retornos mensais e composto), por ação e todas com peso igual. |
 | `src/lens_estados.py` | Estado do indicador LENS (pacote externo em `LENS_PATH`, padrão `~/Downloads/LENS`, fora do git) em cada pregão, lendo só as 300 velas até o dia; cache em `results/lens/`. Usado pelo filtro padrão (`mm50_lens`) e por `CAMP_FILTRO=lens`. |
+| `src/pool.py` | Pool de 5 ações ativas entre as 37 da lista US Stocks (sem VOO, QQQ e FIW): sai com LENS em baixa e 3 fechamentos abaixo da MM50; entra a de maior alta da MM50 em 4 semanas com MM50 subindo, preço acima e LENS em ALTA (senão ALTA SUAVE). Usado por `CARTEIRA_POOL=5` em `carteira.py` e `varredura_risco.py`; `python src/pool.py` grava `results/pool_5.csv`. |
 | `src/planilha.py` | Formatação das planilhas para o Google Sheets: colunas com "%" viram porcentagem de verdade, USD com milhar. |
 | `tradingview/campanhas.pine` | Indicador do TradingView com os 7 gatilhos da Campanhas: candles coloridos por gatilho (mesma paleta do gráfico; o 123 pinta os 3 candles; o gap só quando fecha; label com todos os sinais quando o candle tem mais de um), compras executadas e, opcional, sinais de venda. |
 | `watchlist.txt` | Ativos da watchlist "US Stocks" do TradingView. |
@@ -215,6 +216,21 @@ Benchmark (as 15 ações com peso igual, compradas e mantidas só nos meses do t
 | Melhor com DD até 28%, sem gap / com gap | 476% / 498% | 622% / 410% | 425% / 477% |
 
 O LENS ajuda os setups sem gap (mesmo retorno mediano, DD mediano de 28% para 20%; 76% dos setups melhoram) e atrapalha o gap (só 9% melhoram), porque o gap compra quedas, quando o LENS costuma marcar baixa. Escolha do usuário: MM50 + LENS como padrão, operando sem gap se preciso. Setups do editor com o filtro novo (risco 100): Trap + Gap `stoch_8` +299% (DD 33%), SSI + Trap MM50 + Gap 3R +348% (DD 31%), BVI + SSI + Trap MM50 `stoch95_8` +398% (DD 25%), Inside + BVI + SSI `stoch95_8` +369% (DD 19%), Trap + SSI + Gap `stoch_8` +351% (DD 31%). Inside + Trap + BVI + Trap MM50 `stoch95_8` por risco: 100 → +393% (DD 15%), 150 → +498% (DD 23%), 200 → +622% (DD 28%). Benchmark: +222%.
+
+### Pool de 5 ações (07/12/2026, só meses D)
+
+37 ações da lista US Stocks do TradingView (sem VOO, QQQ e FIW); só 5 recebem entradas por vez, o mesmo pool para todos os setups (`src/pool.py`, `CARTEIRA_POOL=5`). Verificado em todo fechamento, também nos meses R (sem trades neles). Sai do pool: LENS em BAIXA e 3 fechamentos seguidos abaixo da MM50. Entra: MM50 subindo, preço acima da MM50 e LENS em ALTA (sem nenhuma, ALTA SUAVE); entre as candidatas, a de maior alta da MM50 em 4 semanas; sem candidata a vaga fica aberta. Trade aberto segue até a saída. Pool inicial (10/11/2011): ISRG, MNST, COST, WMT, V; ~19 trocas por ano. Carteira 10k, filtro MM50 + LENS, riscos 30–200 (`results/campanhas_carteira10k_pool5_comparacao.xlsx`):
+
+| | Pool de 5 (37 ações) | 37 ações sem pool | 15 ações (anterior) |
+|---|---|---|---|
+| Retorno mediano (DD mediano) | 199% (25%) | 324% (35%) | 199% (26%) |
+| Melhor com DD até 28% | **+755%** (Inside + SSI + Trap MM50 + Gap, `stoch95_8`, risco 130) | +642% | +622% |
+| Média dos 20 melhores com DD até 28% | **705%** | 555% | 520% |
+| Melhor com DD até 28%, sem gap / com gap | 561% / 755% | 542% / 642% | 622% / 410% |
+| Sinais perdidos por falta de caixa (mediana) | 64 | 2.693 | 533 |
+| Benchmark (soma dos meses D) | +292% (pool comprado e mantido) | +209% | +222% |
+
+Com o pool, o gap volta a somar e a `stoch95_8` domina (92 dos 100 melhores com DD até 28%). No melhor setup, MSTR (+148%), META (+95%), AVGO (+86%) e PLTR (+81%) fazem 410 dos 755 pontos, e 2021 e 2024 rendem +155% e +218%. A lista de ações foi montada em 2026, sabendo quais subiram: o resultado tem viés de seleção.
 
 ## Dados
 `data/` e `results/` ficam fora do git: os dados são do TradingView e podem ser refeitos com `import_tv.py`.

@@ -12,6 +12,8 @@ Roda as 127 combinações de gatilhos x todas as saídas e grava, por sizing, re
 CARTEIRA_BANCA (padrão 10000) muda a banca; CARTEIRA_SIZING (ex.: risco100) roda só esse sizing. A posição máxima por
 trade continua a do sizing original (10.000 USD), qualquer que seja a banca. CARTEIRA_SEM_REDUCAO=1: se o caixa não paga
 a quantidade inteira, o trade não é feito (sinal perdido, ativo segue livre); grava com sufixo _semreducao.
+CARTEIRA_POOL=5: usa as ações da lista do pool (src/pool.py) e só aceita entradas em ações que estavam no pool no fechamento
+anterior à entrada (o mesmo pool para todos os setups); sinal fora do pool não conta como perdido. CARTEIRA_SYMS troca a lista.
 uso: python src/carteira.py [--desde AAAA-MM-DD] [TICKER ...]   (padrão: os 15 ativos do estudo, desde 2020)"""
 import os, sys, itertools, heapq, numpy as np, pandas as pd
 from concurrent.futures import ProcessPoolExecutor
@@ -28,6 +30,15 @@ if os.environ.get('CARTEIRA_SIZING'): SIZING = {k: SIZING[k] for k in os.environ
 NORED = os.environ.get('CARTEIRA_SEM_REDUCAO', '') not in ('', '0')
 BK = f'{BANK:,}'.replace(',', '.')
 SYMS = 'AAPL APP AVGO BRK.B GE IBKR ISRG LLY MA MNST MSFT NFLX NTRA NVDA WMT'
+POOL_N = int(os.environ.get('CARTEIRA_POOL', 0) or 0)
+if POOL_N:
+    os.environ['POOL_N'] = str(POOL_N); import pool as PL; SYMS = PL.SYMS
+SYMS = os.environ.get('CARTEIRA_SYMS', SYMS)
+_POOL = None
+def pool_map(P):
+    global _POOL
+    if _POOL is None: _POOL = PL.calcula([p[0] for p in P])[0]
+    return _POOL
 COMBOS = [c for r in range(1, 8) for c in itertools.combinations(C.KINDS, r)]
 MID = pd.Timestamp('2023-06-01').date()
 
@@ -68,9 +79,11 @@ def carteira(combo, ex, sz, P=None):
         ev += [(dates[x[0]], a, x) for x in L]
     ev.sort(key=lambda z: (z[0], z[1]))
     cash, opn, free, blocked, T = float(BANK), [], {}, set(), []
-    red = skip = openend = 0
+    red = skip = openend = fora = 0
+    PM = pool_map(P) if POOL_N else None
     for day, a, (e, px, ik, s, st, xb, xp, qd) in ev:
         if a in blocked or e <= free.get(a, -1): continue
+        if PM is not None and P[a][0] not in PM.get(P[a][2][e - 1], ()): fora += 1; continue
         while opn and opn[0][0] < day:
             _, v, pl = heapq.heappop(opn); cash += v + pl
         q = qd[sz]; mx = int(cash // px)
@@ -82,7 +95,7 @@ def carteira(combo, ex, sz, P=None):
         pl = q * (xp - px); free[a] = xb; cash -= q * px
         heapq.heappush(opn, (dates[xb], q * px, pl))
         T.append((sym, C.KINDS[ik], day, dates[xb], px, st, xp, q, pl, q * px, int(r)))
-    return T, dict(reduzidos=red, perdidos=skip, abertos_fim=openend)
+    return T, dict(reduzidos=red, perdidos=skip, abertos_fim=openend, **({'fora_pool': fora} if POOL_N else {}))
 
 def resumo(T, cnt, days, y0, y1):
     yrs = (pd.Timestamp(days[-1]) - pd.Timestamp(days[0])).days / 365.25
