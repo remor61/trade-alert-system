@@ -14,14 +14,20 @@ Backtest e monitoramento do setup de compra em sobrevenda do **Slow Stochastic 8
 | `src/one.py`, `src/report.py` | Situação atual de um ativo e tabelas por ativo. |
 | `src/wedge2.py` | Detector de cunhas sem olhar o futuro (descendente; ascendente pelo espelho da série). |
 | `src/bt_wedge.py` | Testes das cunhas: T1 (gatilho dentro do episódio), T2 (cunha ascendente bloqueia compra), T3 (sem Slow Stoch). Grava `wedge_trades.csv`. |
-| `src/split.py` | Sorteio fixo dos meses de desenvolvimento (D) e reservados (R). |
+| `src/split.py` | Sorteio fixo dos meses de desenvolvimento (D) e reservados (R): blocos de 3 meses (trimestres), 2 de 4 em D por ano; `SPLIT_MODO=mes` = sorteio antigo mês a mês. |
 | `src/bank.py` | Relatório padrão: banca de 10.000 USD, risco de ~100 USD por trade. |
 | `src/pool_wedge.py` | Análise exploratória das cunhas (versão antiga, em R). |
 | `src/run_all.py` | Roda `bt_wedge.py` (que inclui `bt.py`) em todos os ativos em paralelo. |
 | `src/export_vis.py`, `vis/` | Página interativa com cunhas, sinais e trades de um ativo. |
 | `vis/campanhas_page.py` | Gráfico interativo da Campanhas para um ativo: candles, sinais coloridos por gatilho e trades de cada teste e saída (`python vis/campanhas_page.py MSFT --desde 2020-01-01` → `results/campanhas_MSFT.html`). |
-| `src/campanhas.py`, `src/sizing.py` | Estratégia **Campanhas** (independente do setup Slow Stoch): backtest por ativo de cada gatilho e de todos juntos, com as 5 saídas. `sizing.py` é o sizing comum às duas estratégias. |
-| `tradingview/campanhas.pine` | Indicador do TradingView com os 7 gatilhos da Campanhas (setups armados, compras executadas e, opcional, sinais de venda). |
+| `vis/campanhas_editor.py` | Editor interativo de trades da Campanhas (4 setups da carteira 10k com redução, desde 11/2011 — risco 70 BVI + SSI + Gap `stoch`, risco 60 SSI + Trap MM50 + Gap `stoch`, risco 70 123 + BVI + SSI + Trap MM50 + Gap `stoch`, risco 50 Inside + BVI + SSI + Gap `stoch95_8` —, com a quantidade da simulação, reduzidos marcados, benchmark por ativo, × 15 ativos, meses D; o painel mostra o Slow Stoch 14/3 ou 8/3 do setup e os níveis da saída): remover, adicionar ou mudar a saída de trades com recálculo na hora do ativo, do total e por ano (`python vis/campanhas_editor.py` → `results/campanhas_editor.html`). |
+| `src/campanhas.py`, `src/sizing.py` | Estratégia **Campanhas** (independente do setup Slow Stoch): backtest por ativo de cada gatilho e de todos juntos, com as 14 saídas. `sizing.py` é o sizing comum às duas estratégias. |
+| `src/carteira.py` | Campanhas em carteira: uma banca única de 10.000 USD para todos os ativos, sem alavancagem, com os sizings de risco 100 (85–115) e 50 (40–60); 127 combinações × 14 saídas (`results/campanhas_carteira10k_<sizing>_*`). |
+| `src/varredura_risco.py` | Varredura do risco por trade (30–200 USD) na carteira com redução, bancas de 10k, 15k e 20k: CSV de tudo e uma planilha por banca (`results/campanhas_carteira<banca>k_risco_<nome>.xlsx`), com benchmark (`python src/varredura_risco.py --desde 2011-11-11 --nome 15anos`). |
+| `src/benchmark.py` | Benchmark de todo teste: quanto cada ação rendeu, comprada e mantida, só nos meses do teste (soma dos retornos mensais e composto), por ação e todas com peso igual. |
+| `src/lens_estados.py` | Estado do indicador LENS (pacote externo em `LENS_PATH`, padrão `~/Downloads/LENS`, fora do git) em cada pregão, lendo só as 300 velas até o dia; cache em `results/lens/`. Usado pelo filtro `CAMP_FILTRO=lens`. |
+| `src/planilha.py` | Formatação das planilhas para o Google Sheets: colunas com "%" viram porcentagem de verdade, USD com milhar. |
+| `tradingview/campanhas.pine` | Indicador do TradingView com os 7 gatilhos da Campanhas: candles coloridos por gatilho (mesma paleta do gráfico; o 123 pinta os 3 candles; o gap só quando fecha; label com todos os sinais quando o candle tem mais de um), compras executadas e, opcional, sinais de venda. |
 | `watchlist.txt` | Ativos da watchlist "US Stocks" do TradingView. |
 
 ## Como rodar
@@ -47,7 +53,9 @@ python vis/build_page.py MSTR 2021-06-02     # abre results/cunhas_MSTR.html
 ## Regras do método
 
 ### Meses de desenvolvimento e reservados
-Metade dos meses de cada ano foi sorteada para **desenvolvimento** (seed 20261102, ver `src/split.py`). Todo ajuste de filtro, gatilho, stop ou alvo usa só esses meses (`MONTHS=D`, padrão). Os meses **reservados** (`MONTHS=R`) só são usados na validação final, uma vez, quando a configuração estiver fechada. Cada trade é classificado pelo mês da entrada. As decisões tomadas antes de 02/11/2026 (filtro MM50, order blocks, gatilhos atuais, cunhas) já viram todos os meses.
+Metade dos meses de cada ano foi sorteada para **desenvolvimento** (seed 20261102, ver `src/split.py`). Todo ajuste de filtro, gatilho, stop ou alvo usa só esses meses (`MONTHS=D`, padrão). Os meses **reservados** (`MONTHS=R`) só são usados na validação final, uma vez, quando a configuração estiver fechada. Cada trade é classificado pelo mês da entrada. Desde 11/11/2026 o sorteio é por blocos de 3 meses seguidos (trimestres do calendário; 2 dos 4 trimestres de cada ano em D); o sorteio antigo, mês a mês, fica em `SPLIT_MODO=mes`. Com a troca, 42 dos 96 meses R desde nov/2011 (17 de 42 desde 2020) eram D no sorteio antigo e já foram vistos nos testes até 11/11/2026: a reserva não está limpa nesses meses. As decisões tomadas antes de 02/11/2026 (filtro MM50, order blocks, gatilhos atuais, cunhas) já viram todos os meses.
+
+**Uso da reserva (Campanhas):** em 10/11/2026, por decisão do usuário, a otimização da estratégia Campanhas (127 combinações de gatilhos × 5 saídas, 15 ativos, desde 2020) foi rodada com todos os meses (D + R). A partir daí a Campanhas não tem mais amostra reservada para validação fora da otimização; o setup Slow Stoch continua com a reserva intacta.
 
 ### Medida de resultado
 Banca de 10.000 USD, risco de ~100 USD por trade: quantidade = ⌊100 ÷ (entrada − stop)⌋ ou ⌈100 ÷ (entrada − stop)⌉, a que deixar o risco mais perto de 100 USD dentro de 85–115 USD (se nenhuma cabe, a de baixo; mínimo 1), sem alavancagem (posição máxima de 10.000 USD), sem custos e sem juros compostos. Reportar acerto, retorno total e por trade em % da banca, ganho e perda médios, risco/retorno (ganho médio ÷ perda média), profit factor e drawdown máximo. Não usar R.
@@ -80,11 +88,122 @@ Estratégia própria, sem relação com o setup Slow Stoch. Só compras, tudo no
   4. **Barra vermelha ignorada**: único candle vermelho depois de pelo menos 3 brancos; gatilho na máxima dele, que precisa estar acima da MME8; stop na mínima.
   5. **Sombra superior ignorada**: sombra superior ≥ 50% da amplitude do candle; gatilho na máxima, acima da MME8; stop na mínima.
   6. **Trap na MM50**: mínima toca ou fura a MM50 e o candle fecha acima dela (sombra inferior), vindo de fechamento acima; gatilho na máxima; stop na mínima.
-  7. **Gap de compra**: abertura abaixo da mínima anterior; compra quando o preço volta à mínima anterior + 1 tick no próprio candle do gap (o que abriu abaixo); stop na mínima do candle que fechou o gap, conhecida até a entrada (candle de baixa: a abertura).
+  7. **Gap de compra**: abertura abaixo da mínima anterior; compra quando o preço volta à mínima anterior + 1 tick no próprio candle do gap (o que abriu abaixo); stop 1% abaixo da entrada (padrão desde 06/12/2026; antes, mínima do candle que fechou o gap conhecida até a entrada, ou a abertura no candle de baixa, regra `atual`, que usa a cor do candle e olha o futuro). Testado e descartado em 11/11/2026: stop no último pivô de baixa abaixo da mínima do candle da entrada (ver Carteira).
+  - **Preço do stop** (todos os gatilhos, desde 11/11/2026): sai no preço exato do stop; se o candle abre abaixo dele (pulou o preço), sai no fechamento desse candle (antes: na abertura). Vale também para o stop da saída por sinal. ~18% dos stops são pulados.
+  - **Folga de Fibonacci no stop** (todos os gatilhos, padrão desde 12/11/2026; `CAMP_FIB=0.14`, `CAMP_FIB=0` desliga): em vez da mínima exata do candle de referência, o stop fica em mínima − 0,14 × (máxima − mínima) desse candle. Ex.: NVDA 29/07/2026, mínima 190,01 e máxima 197,07 → stop 189,02. O stop padrão do gap (entrada − 1%) não usa folga.
+  - **Regras de stop do gap em teste** (`CAMP_GAP_STOP`, padrão `pct1` = entrada − 1% desde 06/12/2026; antes `atual`): `atr05` / `atr1` (entrada − 0,5 / 1 ATR14 do dia anterior), `pct1` (entrada − 1%), `min5` (menor mínima dos 5 pregões anteriores com a folga, se abaixo da abertura; senão abertura − 1%), `fases` (dia da entrada: abertura − 1 ATR; depois mínima do candle do gap com a folga), `fech` (dia da entrada: sai no fechamento se fechar abaixo da abertura; depois mínima do gap com a folga), `intra` (mínima real até a entrada em barras de 1h, com folga de 0,14 da faixa até a entrada; só desde jan/2023). A regra `atual` usa a cor do candle do gap, que só se conhece no fechamento: é a única que olha o futuro.
 - **Saídas** (cada teste roda com todas): topo anterior (último topo diário acima da entrada; sem topo, 2R), 2R, 3R, sinal de venda (qualquer gatilho espelhado formado depois da entrada) e Slow Stoch 14/3 com %K > 80 no fechamento. O stop vale sempre; saída por tempo após 260 pregões.
+- **Variantes do Slow Stoch** (14/3 e 8/3, %K no fechamento; o %K "na entrada" é o do último candle fechado antes dela):
+  - `stoch` (14/3) e `stoch_8`: %K > 80.
+  - `stoch85_*` e `stoch90_*`: %K ≥ 85 e %K ≥ 90.
+  - `stoch95_*`: entrada com %K ≥ 70 sai com %K ≥ 95; entrada com %K < 70 sai com %K ≥ 80.
+  - `stochcx_*`: entrada com %K ≥ 70 sai no primeiro fechamento abaixo de 80 depois de o %K ter ficado ≥ 80 (vale o da entrada); entrada com %K < 70 sai com %K ≥ 80.
+  - Otimização nos meses D (10/11/2026; 15 ativos desde 2020, 127 combinações × 14 saídas, bancas somadas). Melhor setup comum: 123 + Inside + Trap + Trap MM50 + Gap com `stoch95_8`, +581% (15 de 15 ativos positivos, 949 trades, DD combinado 42,9%). Antes das variantes, o melhor era Inside + Trap + SSI + Trap MM50 + Gap com 3R, +397%. O melhor sem gap é 123 + Inside + Trap + BVI + Trap MM50 com `stoch95_8`, +338%. A `stoch95_8` lidera os 12 primeiros e é a saída do melhor setup em 5 dos 15 ativos. Escolher entre 1.778 combinações superestima o resultado.
 - **Execução**: uma posição por vez por ativo; com posição aberta, novos sinais são ignorados. Banca independente por ativo.
 - **Gap e dado diário**: o stop do gap fica muito perto da entrada (~0,4–0,7% do preço, mediana) e o resultado depende da ordem dos preços dentro do dia. Na convenção do repositório (candle de alta: abertura → mínima → máxima → fechamento) o gap é o melhor gatilho; no limite pessimista (`CAMP_GAP=pior`: a mínima sempre veio depois da entrada) é o pior. Por isso o teste "todos sem gap" existe à parte. `CAMP_GAP=1h` ou `15m` resolve o dia da entrada com barras intradiárias (`data/<TICKER>/h1.csv`, desde jan/2023; `m15.csv`, desde fev/2026); o sufixo `_pior` dá o limite pessimista dentro da barra. Nos 15 ativos do estudo, com o gap fechando no próprio candle: 1h desde 2023 +86% a +157% (pior dentro da hora −16% a −94%); 15 min desde fev/2026 +12% a +23% (pior dentro da barra −8% a +5%). A vantagem do gap existe, mas é bem menor do que o diário sugere e a amostra intradiária ainda é curta.
 - Rodar: `python src/campanhas.py [--desde AAAA-MM-DD] [TICKER ...]` grava `results/campanhas_*.csv`.
+- **Carteira com banca única** (`src/carteira.py`, 11/11/2026). Os backtests acima usam uma banca de 10.000 por ativo. Aqui uma só banca de 10.000 USD atende os 15 ativos, sem alavancagem:
+  - Caixa = 10.000 + lucro realizado − valor das posições abertas. O risco por trade não cresce com a banca.
+  - Se a posição custa mais que o caixa, compra o que o caixa paga (trade reduzido). Sem caixa para 1 ação, o sinal é perdido.
+  - O dinheiro de uma saída volta ao caixa no pregão seguinte. Entradas do mesmo dia seguem a ordem alfabética dos ativos.
+  - Com caixa infinito, a carteira repete exatamente a soma dos backtests por ativo.
+  - Resultado nos meses D, desde 2020, melhor setup de cada sizing:
+
+    | Sizing | Setup | Retorno | % ao ano | DD máx | Trades | Reduzidos | Perdidos |
+    |---|---|---|---|---|---|---|---|
+    | Risco 100 (85–115) | Inside + Gap, `stoch95_14` | +251% | 36,7% | 15,3% | 590 | 306 | 316 |
+    | Risco 50 (40–60) | SSI + Trap MM50 + Gap, `stoch95_14` | +191% | 28,0% | 11,3% | 646 | 234 | 215 |
+
+  - Bancas maiores (`CARTEIRA_BANCA=15000` ou `20000`, só risco 100, posição máxima por trade ainda 10.000). Retorno em % da própria banca:
+
+    | Banca | Melhor setup | Retorno | Lucro | % ao ano | DD máx | Trades |
+    |---|---|---|---|---|---|---|
+    | 10.000 | Inside + Gap, `stoch95_14` | +251% | 25.108 USD | 36,7% | 15,3% | 590 |
+    | 15.000 | Inside + Gap, `stoch95_14` | +208% | 31.148 USD | 30,3% | 14,0% | 679 |
+    | 20.000 | Trap + BVI + Gap, `stoch95_8` | +170% | 34.069 USD | 24,9% | 16,6% | 671 |
+
+  - Com a banca única, o melhor setup por ativo (123 + Inside + Trap + Trap MM50 + Gap, `stoch95_8`) cai de +581% para +101% (risco 100) e +99% (risco 50): metade dos trades sai reduzida e 857 sinais se perdem por falta de caixa.
+  - Sem redução (`CARTEIRA_SEM_REDUCAO=1`, arquivos `*_semreducao*`): se o caixa não paga a quantidade inteira, o trade não é feito. Meses D:
+
+    | Banca / sizing | Melhor com redução | Melhor sem redução | Retorno mediano das 1.778 combinações (com → sem) | Top 20 médio (com → sem) |
+    |---|---|---|---|---|
+    | 10k risco 100 | +251%, DD 15,3% | 123 + Trap + Gap, `stoch95_8`: +356%, DD 27,3% | 79% → 64% | 204% → 227% |
+    | 10k risco 50 | +191%, DD 11,3% | 123 + Inside + Gap, `stoch95_8`: +196%, DD 15,2% | 80% → 66% | 173% → 164% |
+    | 15k risco 100 | +208%, DD 14,0% | 123 + Inside + Gap, `stoch95_8`: +211%, DD 16,2% | 83% → 70% | 184% → 190% |
+    | 20k risco 100 | +170%, DD 16,6% | Trap + BVI + Trap MM50 + Gap, `stoch95_8`: +188%, DD 15,5% | 82% → 70% | 160% → 167% |
+
+    Sem redução, o combinado típico piora (só ~1/3 das combinações melhora) e o DD sobe um pouco; o topo melhora porque o resultado fica mais sensível a quais sinais entram (mais dispersão), não porque a regra seja melhor. Na varredura de risco sem redução, riscos vizinhos variam ±50 pontos (10k: 284% em 90, 356% em 100, 311% em 110), sinal de dependência de caminho.
+  - **Filtro LENS em vez da MM50** (19/11/2026; `CAMP_FILTRO=lens`: trade liberado só com o LENS em ALTA no último candle fechado; carteira com redução, 15 anos, meses D, folga de 0,14, bancas 10k e 15k; `results/campanhas_carteira_filtro_lens_x_mm50.xlsx`). O LENS libera 46% dos dias contra 66% da MM50 e precisa de 300 velas (APP só desde jun/2022, NTRA desde set/2016). ALTA SUAVE quase nunca aparece na última vela (0,1% dos dias).
+
+    | 10k | MM50 subindo | LENS em alta |
+    |---|---|---|
+    | Melhor | +899% (DD 80%) | +548% (DD 36%) |
+    | Melhor com DD até 30% | +739% (Inside + BVI + SSI + Gap `stoch95_8`, risco 90) | +507% (Trap + Trap MM50 + Gap 3R, risco 190) |
+    | Top 20 médio | 838% | 508% |
+    | Mediana de todas (DD mediano) | 249% (31%) | 174% (20%) |
+    | Setups do editor | +423% a +490% | +200% a +285% |
+
+    O LENS corta o DD, mas corta mais o retorno: no mesmo DD a MM50 rende mais (ex.: mediana com DD ~20%: MM50 no risco 60 = 267%; LENS no risco 110 = 186%). Só o 123 sozinho melhora com o LENS (melhor +353% x +294%). A 15k o quadro é o mesmo (melhor +502% x +812%).
+
+    **MM50 + LENS fora de baixa** (`CAMP_FILTRO=mm50_lens`: MM50 subindo e o LENS diferente de BAIXA; sem leitura do LENS vale só a MM50; libera 58% dos dias; `results/campanhas_carteira_filtro_lens_mm50.xlsx`). 10k: melhor +842% (DD 54%), melhor com DD até 30% +622%, top 20 médio 739%, mediana 221% (DD 23%); setups do editor +326% a +364% com DD 12–18%. Fica entre os dois: corta o DD do pior ano (2020: −16% x −39% no melhor setup), mas no mesmo DD a MM50 sozinha ainda rende mais (mediana com DD ~23%: MM50 no risco 70 = 265%; MM50 + LENS no risco 100 = 230%).
+  - **Folga de 0,14 no stop e regras de stop do gap** (12/11/2026; carteira com redução, meses D em blocos, risco 30–200, bancas 10k e 15k; `results/campanhas_carteira_gap_stops_comparacao.xlsx`, varredura padrão em `results/campanhas_carteira{10,15}k_risco_15anos_fib.xlsx`). Benchmark (ações com peso igual, soma dos meses D): 15 anos +222%; desde jan/2023 +94%.
+
+    | Período | Regra do gap | Melhor 10k (DD) | Top 20 médio 10k | Mediana com gap 10k | Gap sozinho: acerto / R médio |
+    |---|---|---|---|---|---|
+    | 15 anos | atual sem folga (anterior) | +960% (47%) | 884% | 387% | 31% / +1,07R |
+    | 15 anos | atual com folga (padrão) | +899% (80%) | 838% | 352% | 33% / +0,47R |
+    | 15 anos | entrada − 1% | +758% (56%) | 712% | 311% | 33% / +0,53R |
+    | 15 anos | entrada − 0,5 ATR | +720% (53%) | 663% | 259% | 32% / +0,42R |
+    | 15 anos | 2 fases (entrada − 50% do candle anterior, mín. 1%; depois mínima do gap com folga) | +775% (64%) | 697% | 272% | — |
+    | 15 anos | mínima de 5 dias | +802% (50%) | 745% | 236% | 44% / +0,37R |
+    | 15 anos | entrada − 1 ATR | +845% (66%) | 757% | 219% | 44% / +0,26R |
+    | desde jan/23 | atual com folga | +268% (14%) | 249% | 100% | 33% / +0,47R |
+    | desde jan/23 | 1h: mínima real até a entrada | +274% (23%) | 240% | 86% | 30% / +0,32R |
+    | desde jan/23 | entrada − 1% | +253% (18%) | 234% | 83% | 32% / +0,60R |
+    | desde jan/23 | entrada − 1 ATR | +262% (29%) | 239% | 90% | 47% / +0,41R |
+    | desde jan/23 | entrada − 0,5 ATR | +289% (24%) | 232% | 78% | 32% / +0,42R |
+    | desde jan/23 | 2 fases (abertura − 1 ATR) | +268% (26%) | 232% | 73% | 40% / +0,18R |
+    | desde jan/23 | 2 fases (fechamento) | +246% (24%) | 225% | 75% | 33% / +0,13R |
+    | desde jan/23 | mínima de 5 dias | +246% (24%) | 223% | 73% | 46% / +0,40R |
+
+    **Padrão desde 06/12/2026: entrada − 1%** (escolha do usuário; a regra `atual` olha o futuro). Meses D, 15 anos: 10k melhor +758% (DD 56%), top 20 712%, mediana 236%; 15k melhor +721% (DD 43%), mediana 211%; setups do editor de 10k: BVI + SSI + Gap r70 `stoch` +438% (DD 27%), SSI + Trap MM50 + Gap r60 `stoch` +388% (DD 24%), 123 + BVI + SSI + Trap MM50 + Gap r70 `stoch` +402% (DD 26%), Inside + BVI + SSI + Gap r50 `stoch95_8` +424% (DD 24%), Inside + BVI + SSI + Trap MM50 + Gap r100 `stoch95_8` +469% (DD 42%). Planilhas: `results/campanhas_carteira{10,15}k_risco_15anos_fib_gap_pct1.xlsx`. Os resultados anteriores a esta data usam a regra `atual`.
+
+    Mediana sem gap (igual em todas as regras): 165% em 15 anos, 75% desde jan/23. Com a mínima real de 1h, o gap ainda soma (mediana com gap 86% x 75% sem gap), mas menos do que a regra atual mostra (100%); entrada − 1% fica perto do 1h (83%) sem olhar o futuro. Stop em 2 fases com 50% do candle anterior (`CAMP_GAP_STOP=meio`, 06/12/2026; `results/campanhas_carteira{10,15}k_risco_15anos_fib_gap_meio.xlsx`): no gap sozinho por ativo tem o maior acerto (26% x 25% da atual) e menos stops no dia da entrada (26% x 35%), mas na carteira fica abaixo da atual e da entrada − 1%: 15k melhor +705% (DD 53%), mediana de todas 220% (10k) e 197% (15k); setups do editor de 10k entre +312% e +436% (x +423% a +490% na atual e +388% a +469% com entrada − 1%). A folga de 0,14 reduz os 4 setups do editor de +536–599% para +423–490% (15 anos, 10k).
+  - **Stop pulado no fechamento** (11/11/2026, regra atual). Carteira com redução, meses D. As tabelas acima são da regra anterior (stop pulado na abertura; cópia em `results/antes_stop_pivo/`):
+
+    | Banca / sizing | Melhor setup | Retorno | Lucro | % ao ano | DD máx | Trades | Melhor sem gap |
+    |---|---|---|---|---|---|---|---|
+    | 10k risco 100 | Inside + Gap, `stoch95_14` | +298% | 29.832 USD | 43,6% | 14,0% | 607 | 123 + Trap + Trap MM50, `stoch95_8`: +197%, DD 27,4% |
+    | 10k risco 50 | SSI + Trap MM50 + Gap, `stoch95_14` | +204% | 20.381 USD | 29,8% | 12,1% | 666 | Inside + BVI + SSI, `stoch95_8`: +132%, DD 11,0% |
+    | 15k risco 100 | Inside + Gap, `stoch95_14` | +231% | 34.568 USD | 33,7% | 12,1% | 685 | Inside + BVI + SSI, `stoch95_8`: +170%, DD 13,1% |
+    | 20k risco 100 | Trap + BVI + Gap, `stoch95_8` | +184% | 36.783 USD | 26,9% | 17,8% | 671 | Inside + BVI + SSI, `stoch95_8`: +129%, DD 11,0% |
+
+    O retorno mediano das 1.778 combinações sobe de ~80% para ~87% em todas as bancas.
+  - **15 anos, meses D em blocos de 3 meses** (11/11/2026; sorteio por blocos, hoje o padrão: trimestres do calendário, 2 de 4 em D por ano; desde 11/11/2011, APP desde 2021, NTRA desde 2015). Varredura de risco 30–200, carteira com redução, regras atuais de stop (`results/campanhas_carteira_risco_15anos_bloco3.xlsx`):
+
+    | Banca | Melhor (risco 200) | Retorno | % ao ano | DD máx | Top 20 médio (risco 100 → 200) | Mediana das combinações (100 → 200) | Melhor retorno ÷ DD |
+    |---|---|---|---|---|---|---|---|
+    | 10k | SSI + Trap MM50 + Gap, `stoch95_14` | +960% | 64,0% | 47,3% | 723% → 836% | 265% → 317% | BVI + SSI + Gap `stoch95_8`, risco 30: +392%, DD 12,3% |
+    | 15k | SSI + Trap MM50 + Gap, `stoch95_14` | +807% | 53,9% | 36,7% | 596% → 684% | 250% → 278% | Inside + BVI + SSI + Gap `stoch95_8`, risco 40: +363%, DD 10,3% |
+    | 20k | BVI + SSI + Gap, `stoch95_8` | +686% | 45,8% | 31,7% | 484% → 609% | 225% → 257% | Inside + BVI + SSI + Gap `stoch95_8`, risco 40: +282%, DD 7,7% |
+
+    Benchmark (`src/benchmark.py`): as 15 ações compradas e mantidas só nos meses D desse período, com peso igual, somam +222% (composto +708%); por ação, de +58% (WMT) a +434% (NVDA). Planilhas por banca: `results/campanhas_carteira{10,15,20}k_risco_15anos.xlsx`.
+    O retorno cresce com o risco até o limite de 200 em todas as bancas, mas o DD cresce mais: o melhor retorno ÷ DD fica nos riscos 30–50. Todas as 20 melhores combinações de cada banca e risco têm gap; a `stoch95_8` é a saída em 70% delas.
+  - **Stop do gap no pivô de baixa** (testado e descartado em 11/11/2026): mínima do último fundo de 3 candles abaixo da mínima do candle da entrada. O stop fica mais longe (risco médio do Gap sozinho ~40 → ~80 USD a 10k) e a vantagem do gap some: retorno mediano das combinações com gap 106% → 62% (10k risco 100), melhor setup +210% (10k), +197% (15k), +183% (20k). Nenhum dos 679 gaps ficou sem pivô nos 300 candles anteriores. Resultados em `results/stop_pivo/`.
+
+### Configuração final da Campanhas (06/12/2026)
+
+Fechada pelo usuário em 06/12/2026. Carteira com banca única de 10.000 USD, com redução, risco 100 USD por trade (85–115), posição máxima 10.000 USD, desde 11/11/2011. Filtro MM50 subindo; stop com folga de 0,14 da amplitude do candle de referência; stop do gap entrada − 1%; stop pulado sai no fechamento; sorteio dos meses em blocos de 3 (`bloco3`). Setups no editor (`vis/campanhas_editor.py`):
+
+| Gatilhos | Saída | Meses D | Meses R |
+|---|---|---|---|
+| Trap + Gap | `stoch_8` | +467% (31,1%/ano, DD 25,1%, PF 1,71, 1.392 trades) | +277% (18,5%/ano, DD 41,7%, PF 1,43, 1.302 trades) |
+| SSI + Trap MM50 + Gap | 3R | +458% (30,6%/ano, DD 24,3%, PF 1,59, 1.431 trades) | +417% (27,8%/ano, DD 25,4%, PF 1,67, 1.256 trades) |
+| BVI + SSI + Trap MM50 | `stoch95_8` | +421% (28,1%/ano, DD 27,9%, PF 1,92, 878 trades) | +297% (19,8%/ano, DD 28,1%, PF 1,76, 796 trades) |
+| Inside + BVI + SSI | `stoch95_8` | +414% (27,6%/ano, DD 21,1%, PF 1,80, 1.075 trades) | +190% (12,6%/ano, DD 33,9%, PF 1,42, 980 trades) |
+| Trap + SSI + Gap | `stoch_8` | +498% (33,2%/ano, DD 27,5%, PF 1,62, 1.790 trades) | +223% (14,9%/ano, DD 38,0%, PF 1,33, 1.572 trades) |
+
+Benchmark (as 15 ações com peso igual, compradas e mantidas só nos meses do teste, retornos mensais somados): D +221,8%, R +189,1%. Varredura completa (127 combinações × 14 saídas × riscos 30–200): mediana D 236% (DD 33%), R 232% (DD 33%); todas as combinações positivas nos dois; os 20 melhores de D rendem em média 712% em D e 295% em R. Atenção: os meses R desta configuração foram vistos em 06/12/2026, antes de os setups finais Trap + SSI + Gap e a escolha do DD ≤ 28% serem feitos (`results/campanhas_carteira10k_D_x_R.xlsx`); a reserva não é totalmente limpa para essa escolha.
 
 ## Dados
 `data/` e `results/` ficam fora do git: os dados são do TradingView e podem ser refeitos com `import_tv.py`.
