@@ -26,7 +26,7 @@ Backtest e monitoramento do setup de compra em sobrevenda do **Slow Stochastic 8
 | `src/varredura_risco.py` | Varredura do risco por trade (30–200 USD) na carteira com redução, bancas de 10k, 15k e 20k: CSV de tudo e uma planilha por banca (`results/campanhas_carteira<banca>k_risco_<nome>.xlsx`), com benchmark (`python src/varredura_risco.py --desde 2011-11-11 --nome 15anos`). |
 | `src/benchmark.py` | Benchmark de todo teste: quanto cada ação rendeu, comprada e mantida, só nos meses do teste (soma dos retornos mensais e composto), por ação e todas com peso igual. |
 | `src/lens_estados.py` | Estado do indicador LENS (pacote externo em `LENS_PATH`, padrão `~/Downloads/LENS`, fora do git) em cada pregão, lendo só as 300 velas até o dia; cache em `results/lens/`. Usado pelo filtro padrão (`mm50_lens`) e por `CAMP_FILTRO=lens`. |
-| `src/pool.py` | Pool de 5 ações ativas entre as 38 da lista US Stocks (sem VOO, QQQ e FIW): sai com LENS em baixa e 3 fechamentos abaixo da MM50; entra a de maior alta da MM50 em 4 semanas com MM50 subindo, preço acima e LENS em ALTA (senão ALTA SUAVE). Padrão de `carteira.py` e `varredura_risco.py` desde 07/12/2026 (`CARTEIRA_POOL=0` desliga); `python src/pool.py` grava `results/pool_5.csv`. |
+| `src/pool.py` | Pool de 5 ações ativas entre as 38 da lista US Stocks (sem VOO, QQQ e FIW): sai com LENS em baixa e 3 fechamentos abaixo da MM50; entra a de maior alta da MM50 em 4 semanas com MM50 subindo, preço acima e LENS em ALTA (senão ALTA SUAVE). Padrão de `carteira.py` e `varredura_risco.py` desde 07/12/2026 (`CARTEIRA_POOL=0` desliga); PLTR e MSTR só podem entrar a partir de 01/03/2026 (`POOL_LIBERA`); `python src/pool.py` grava `results/pool_5.csv`. |
 | `src/planilha.py` | Formatação das planilhas para o Google Sheets: colunas com "%" viram porcentagem de verdade, USD com milhar. |
 | `tradingview/campanhas.pine` | Indicador do TradingView com os 7 gatilhos da Campanhas: candles coloridos por gatilho (mesma paleta do gráfico; o 123 pinta os 3 candles; o gap só quando fecha; label com todos os sinais quando o candle tem mais de um), compras executadas e, opcional, sinais de venda. |
 | `watchlist.txt` | Ativos da watchlist "US Stocks" do TradingView. |
@@ -271,7 +271,7 @@ Leitura:
 - A lista de ações foi montada em 2026, sabendo quais subiram. O viés de seleção vale para os três períodos.
 - Os meses R agora estão usados: a configuração não tem mais amostra reservada.
 
-**Teste sem PLTR e MSTR antes de mar/2026 (07/12/2026, `POOL_LIBERA="PLTR:2026-03-01,MSTR:2026-03-01"`; não é padrão).** As duas só podem entrar no pool a partir de 01/03/2026 e, na prática, entram só em outubro de 2026. Isso tira parte do viés de seleção. Resultado em `results/campanhas_carteira10k_pool5_PLTR_MSTR_mar26.xlsx`:
+**Teste sem PLTR e MSTR antes de mar/2026 (07/12/2026, `POOL_LIBERA="PLTR:2026-03-01,MSTR:2026-03-01"`; **padrão desde 07/12/2026**, `POOL_LIBERA=` vazio desliga).** As duas só podem entrar no pool a partir de 01/03/2026 e, na prática, entram só em outubro de 2026. Isso tira parte do viés de seleção. Resultado em `results/campanhas_carteira10k_pool5_PLTR_MSTR_mar26.xlsx`:
 
 | | D | R | Período todo |
 |---|---|---|---|

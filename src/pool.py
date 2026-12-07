@@ -19,9 +19,9 @@ SYMS = ('AMZN AVGO MSFT MNST DELL KO CAT NVDA GOOGL AMSC AAPL MU PLTR GE IREN EZ
 N = int(os.environ.get('POOL_N', 5))
 SEMANAS = int(os.environ.get('POOL_SEMANAS', 4))
 INICIO = pd.Timestamp('2011-11-10').date()   # último fechamento antes do início do backtest (11/11/2011)
-# POOL_LIBERA="PLTR:2026-03-01,MSTR:2026-03-01": a ação só pode entrar no pool a partir da data (antes fica de fora,
+# POOL_LIBERA (padrão desde 07/12/2026: "PLTR:2026-03-01,MSTR:2026-03-01"; POOL_LIBERA= vazio desliga): a ação só pode entrar no pool a partir da data (antes fica de fora,
 # mesmo com dados); serve para tirar do teste ações que só estão na lista porque já se sabe que subiram
-LIBERA = {k: pd.Timestamp(v).date() for k, v in (x.split(':') for x in os.environ.get('POOL_LIBERA', '').split(',') if x)}
+LIBERA = {k: pd.Timestamp(v).date() for k, v in (x.split(':') for x in os.environ.get('POOL_LIBERA', 'PLTR:2026-03-01,MSTR:2026-03-01').split(',') if x)}
 
 def tabela(syms):
     """por data (calendário comum): fechamento, MM50, MM50 subindo, alta da MM50 em SEMANAS semanas e estado do LENS"""
