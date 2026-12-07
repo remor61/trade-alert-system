@@ -154,6 +154,7 @@ Estratégia própria, sem relação com o setup Slow Stoch. Só compras, tudo no
     | 15 anos | atual com folga (padrão) | +899% (80%) | 838% | 352% | 33% / +0,47R |
     | 15 anos | entrada − 1% | +758% (56%) | 712% | 311% | 33% / +0,53R |
     | 15 anos | entrada − 0,5 ATR | +720% (53%) | 663% | 259% | 32% / +0,42R |
+    | 15 anos | 2 fases (entrada − 50% do candle anterior, mín. 1%; depois mínima do gap com folga) | +775% (64%) | 697% | 272% | — |
     | 15 anos | mínima de 5 dias | +802% (50%) | 745% | 236% | 44% / +0,37R |
     | 15 anos | entrada − 1 ATR | +845% (66%) | 757% | 219% | 44% / +0,26R |
     | desde jan/23 | atual com folga | +268% (14%) | 249% | 100% | 33% / +0,47R |
@@ -165,7 +166,7 @@ Estratégia própria, sem relação com o setup Slow Stoch. Só compras, tudo no
     | desde jan/23 | 2 fases (fechamento) | +246% (24%) | 225% | 75% | 33% / +0,13R |
     | desde jan/23 | mínima de 5 dias | +246% (24%) | 223% | 73% | 46% / +0,40R |
 
-    Mediana sem gap (igual em todas as regras): 165% em 15 anos, 75% desde jan/23. Com a mínima real de 1h, o gap ainda soma (mediana com gap 86% x 75% sem gap), mas menos do que a regra atual mostra (100%); entrada − 1% fica perto do 1h (83%) sem olhar o futuro. A folga de 0,14 reduz os 4 setups do editor de +536–599% para +423–490% (15 anos, 10k).
+    Mediana sem gap (igual em todas as regras): 165% em 15 anos, 75% desde jan/23. Com a mínima real de 1h, o gap ainda soma (mediana com gap 86% x 75% sem gap), mas menos do que a regra atual mostra (100%); entrada − 1% fica perto do 1h (83%) sem olhar o futuro. Stop em 2 fases com 50% do candle anterior (`CAMP_GAP_STOP=meio`, 06/12/2026; `results/campanhas_carteira{10,15}k_risco_15anos_fib_gap_meio.xlsx`): no gap sozinho por ativo tem o maior acerto (26% x 25% da atual) e menos stops no dia da entrada (26% x 35%), mas na carteira fica abaixo da atual e da entrada − 1%: 15k melhor +705% (DD 53%), mediana de todas 220% (10k) e 197% (15k); setups do editor de 10k entre +312% e +436% (x +423% a +490% na atual e +388% a +469% com entrada − 1%). A folga de 0,14 reduz os 4 setups do editor de +536–599% para +423–490% (15 anos, 10k).
   - **Stop pulado no fechamento** (11/11/2026, regra atual). Carteira com redução, meses D. As tabelas acima são da regra anterior (stop pulado na abertura; cópia em `results/antes_stop_pivo/`):
 
     | Banca / sizing | Melhor setup | Retorno | Lucro | % ao ano | DD máx | Trades | Melhor sem gap |

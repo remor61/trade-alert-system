@@ -112,7 +112,10 @@ def planilhas(V, P, since, tag):
             'Posição máxima por trade 10.000 USD. Com redução: se a posição custa mais que o caixa, compra o que o caixa paga; '
             'sem caixa para 1 ação, o sinal é perdido.',
             f'Stops: mínima do candle de referência menos {C.FIB:g} x a amplitude dele (folga de Fibonacci). Stop do gap: regra "{C.GAP_STOP}" '
-            '(atual = candle de alta: mínima do dia com a folga; candle de baixa: abertura). Sai no preço exato do stop; se o candle abre '
+            + ('(meio = no dia da entrada, entrada - 50% da amplitude do candle anterior ao gap, no mínimo 1% do preço; do dia seguinte '
+               'em diante, mínima do candle do gap com a folga; quantidade pelo stop do 1º dia). ' if C.GAP_STOP == 'meio' else
+               '(atual = candle de alta: mínima do dia com a folga; candle de baixa: abertura). ') +
+            'Sai no preço exato do stop; se o candle abre '
             'abaixo dele (pulou), sai no fechamento desse candle.',
             f'127 combinações de gatilhos x 14 saídas x 18 riscos = {len(X):,} testes nesta banca.'.replace(',', '.'),
             f'Retorno % da banca = lucro total ÷ {b:,} USD (sem juros compostos: o risco por trade não cresce). % ao ano = retorno ÷ anos '

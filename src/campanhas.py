@@ -30,6 +30,8 @@ Saídas (cada teste roda com todas): topo (último topo diário acima da entrada
   min5 (menor mínima dos 5 pregões anteriores com a folga, se abaixo da abertura; senão abertura - 1%), fases (no dia da
   entrada stop na abertura - 1 ATR; do dia seguinte em diante na mínima do candle do gap com a folga), fech (no dia da entrada
   sai no fechamento se fechar abaixo da abertura; depois, mínima do candle do gap com a folga; quantidade como em fases),
+  meio (no dia da entrada stop = entrada - 50% da amplitude do candle anterior ao gap, no mínimo 1% do preço; do dia
+  seguinte em diante na mínima do candle do gap com a folga; quantidade pelo stop do 1º dia),
   intra (barras de 1h: mínima real até a entrada, com folga de 0,14 da faixa até a entrada; só onde há h1.csv).
   O stop vale sempre e sai no preço exato do stop; se o candle abre abaixo dele (pulou o preço), sai no fechamento desse
   candle (vale também para o stop da saída por sinal).
@@ -167,6 +169,7 @@ def gap_stop(d, e, px):
         k = e - 5 + int(np.argmin(l[e - 5:e]))
         return fib_low(h, l, k) if l[k] < o[e] else o[e] * 0.99
     if GAP_STOP in ('fases', 'fech'): return o[e] - atr[e - 1]   # stop do 1º dia (fases) e base da quantidade
+    if GAP_STOP == 'meio': return px - max(0.5 * (h[e - 1] - l[e - 1]), 0.01 * px)   # 1º dia; depois, mínima do gap
     raise ValueError(GAP_STOP)
 
 def candidates(d, buys, kinds, start_date):
@@ -199,7 +202,7 @@ def trade(d, cand, exit_kind, sells_by_bar):
     e, px, _, kind, s, st, hk = cand
     risk = px - st
     tg = {'topo': last_top_above(d, px, e) or px + 2 * risk, '2R': px + 2 * risk, '3R': px + 3 * risk}.get(exit_kind)
-    if kind == 'gap' and GAP_STOP in ('fases', 'fech'): x = sim_gap_fases(d, e, px, st, tg, exit_kind, sells_by_bar)
+    if kind == 'gap' and GAP_STOP in ('fases', 'fech', 'meio'): x = sim_gap_fases(d, e, px, st, tg, exit_kind, sells_by_bar)
     else: x = sim(d, e, px, st, tg, exit_kind, sells_by_bar, hk)
     if x is None: return None
     xd, xp, why = x
@@ -244,7 +247,7 @@ def sim_gap_fases(d, e, px, st0, tg, exit_kind, sells_by_bar):
     """gap com stop em duas fases: dia da entrada (fases: stop st0; fech: sai no fechamento se fechar abaixo da abertura),
     depois stop na mínima do candle do gap com a folga"""
     o, h, l, c = d['o'], d['h'], d['l'], d['c']
-    if GAP_STOP == 'fases':
+    if GAP_STOP in ('fases', 'meio'):
         for p in ([h[e]] if c[e] >= o[e] else [h[e], l[e]]):
             if p <= st0: return e, st0, 'stop'
             if tg is not None and p >= tg: return e, tg, 'alvo'
