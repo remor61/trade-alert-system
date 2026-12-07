@@ -16,7 +16,7 @@ import campanhas as C, benchmark as BM
 from split import is_dev
 from lens_estados import carrega as lens_carrega
 
-# carteira 10k com redução e pool de 5 ações entre as 37 da lista US Stocks, filtro MM50 + LENS fora de baixa (07/12/2026)
+# carteira 10k com redução e pool de 5 ações entre as 38 da lista US Stocks, filtro MM50 + LENS fora de baixa (07/12/2026)
 CART = ('carteira10k-r130:inside+ssi+trapmm+gap:stoch95_8,carteira10k-r120:inside+ssi+gap:stoch95_8,'
         'carteira10k-r110:inside+trap+ssi+gap:stoch95_8,carteira10k-r170:inside+bvi+trapmm+gap:stoch95_8,'
         'carteira10k-r110:inside+trap+ssi+trapmm+gap:stoch95_8')

@@ -12,9 +12,9 @@ Roda as 127 combinações de gatilhos x todas as saídas e grava, por sizing, re
 CARTEIRA_BANCA (padrão 10000) muda a banca; CARTEIRA_SIZING (ex.: risco100) roda só esse sizing. A posição máxima por
 trade continua a do sizing original (10.000 USD), qualquer que seja a banca. CARTEIRA_SEM_REDUCAO=1: se o caixa não paga
 a quantidade inteira, o trade não é feito (sinal perdido, ativo segue livre); grava com sufixo _semreducao.
-CARTEIRA_POOL=5: usa as ações da lista do pool (src/pool.py) e só aceita entradas em ações que estavam no pool no fechamento
+CARTEIRA_POOL=5 (padrão desde 07/12/2026; CARTEIRA_POOL=0 desliga e volta aos 15 ativos): usa as ações da lista do pool (src/pool.py) e só aceita entradas em ações que estavam no pool no fechamento
 anterior à entrada (o mesmo pool para todos os setups); sinal fora do pool não conta como perdido. CARTEIRA_SYMS troca a lista.
-uso: python src/carteira.py [--desde AAAA-MM-DD] [TICKER ...]   (padrão: os 15 ativos do estudo, desde 2020)"""
+uso: python src/carteira.py [--desde AAAA-MM-DD] [TICKER ...]   (padrão: as 38 ações do pool, desde 2020)"""
 import os, sys, itertools, heapq, numpy as np, pandas as pd
 from concurrent.futures import ProcessPoolExecutor
 from config import DATA_ROOT, RESULTS, MONTHS
@@ -30,7 +30,7 @@ if os.environ.get('CARTEIRA_SIZING'): SIZING = {k: SIZING[k] for k in os.environ
 NORED = os.environ.get('CARTEIRA_SEM_REDUCAO', '') not in ('', '0')
 BK = f'{BANK:,}'.replace(',', '.')
 SYMS = 'AAPL APP AVGO BRK.B GE IBKR ISRG LLY MA MNST MSFT NFLX NTRA NVDA WMT'
-POOL_N = int(os.environ.get('CARTEIRA_POOL', 0) or 0)
+POOL_N = int(os.environ.get('CARTEIRA_POOL', 5) or 0)   # pool de 5 é o padrão desde 07/12/2026; CARTEIRA_POOL=0 desliga
 if POOL_N:
     os.environ['POOL_N'] = str(POOL_N); import pool as PL; SYMS = PL.SYMS
 SYMS = os.environ.get('CARTEIRA_SYMS', SYMS)
