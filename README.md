@@ -311,6 +311,15 @@ A regra MM8 melhora 68% dos setups em D, mas só 28% em R e 44% no período todo
 
 - **K = 4 com ATR de hoje** é a única regra que melhora a maioria dos setups em D e também em R. Mas os setups do editor pioram com ela, e o melhor com DD até 28% no período todo (+932%) vem de uma só família (Trap + Trap MM50 + Gap `stoch85_14`), com DD de 37% a 52% em R.
 - **O percentil do ATR** repete o padrão da regra MM8: muito bom em D e ruim em R. Na queda, o ATR já está acima da mediana em 92% das saídas, então a regra quase sempre cai na saída padrão.
+- **K = 3 e K = 5 com ATR de hoje** (`POOL_K`), testados em seguida:
+
+  | Média dos 20 melhores com DD até 35% (setups que melhoram contra a atual) | D | R | Período todo |
+  |---|---|---|---|
+  | K = 3 | 632% (51%) | 393% (73%) | 818% (62%) |
+  | K = 4 | 652% (63%) | 460% (67%) | 934% (70%) |
+  | K = 5 | 662% (82%) | 402% (36%) | 972% (64%) |
+
+  Nenhum K é melhor nos três períodos. K = 3 melhora 73% das combinações em R e só metade em D. K = 5 faz o contrário: 82% em D e 36% em R. Nos setups do editor, o retorno no período todo cai em 8 dos 9 casos, e o DD passa de 34–35% para 32–53%.
 
 ## Dados
 `data/` e `results/` ficam fora do git: os dados são do TradingView e podem ser refeitos com `import_tv.py`.
