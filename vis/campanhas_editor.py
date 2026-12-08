@@ -96,7 +96,6 @@ for sym in syms:
                        l=d['l'][sl].round(4).tolist(), c=d['c'][sl].round(4).tolist(),
                        ma=[None if v != v else round(v, 4) for v in d['sma'][sl]], start=str(start),
                        ema=[round(float(v), 4) for v in d['ema'][sl]],
-                       ma30=[None if v != v else round(float(v), 4) for v in pd.Series(d['c']).rolling(30).mean().values[sl]],
                        k=[None if v != v else round(float(v), 1) for v in d['k'][sl]],
                        kd=[None if v != v else round(float(v), 1) for v in pd.Series(d['k']).rolling(3).mean().values[sl]],
                        k8=[None if v != v else round(float(v), 1) for v in d['k8'][sl]],
@@ -177,6 +176,7 @@ th,td{padding:3px 6px;border-bottom:1px solid var(--grid);text-align:right}
  <button id="bResetAll">Desfazer todas (este setup)</button>
  <button id="bCsv">Exportar trades (CSV)</button>
  <button id="bAll">Ver tudo</button>
+ <label>MM <input id="mmP" type="number" min="2" max="400" step="1" value="30" style="width:64px" title="Período da média simples desenhada em azul"></label>
  <label>Cores <select id="cmode"><option value="t">sinais dos trades</option><option value="s">todos os sinais disparados</option></select></label>
 </div>
 <div class="legend" id="legend"></div>
@@ -237,6 +237,10 @@ $('bNew').onclick=()=>{mode=mode==='new1'||mode==='new2'?null:'new1';draft=null;
 $('bReset').onclick=()=>{if(!confirm('Desfazer todas as edições de '+sym+' neste setup?'))return;delete ED[D.setups[setupI].id+'|'+sym];save();sel=null;refresh()};
 $('bResetAll').onclick=()=>{if(!confirm('Desfazer as edições de todos os ativos neste setup?'))return;for(const s of D.syms)delete ED[D.setups[setupI].id+'|'+s];save();sel=null;refresh()};
 let CM='t';try{CM=localStorage.getItem('campanhas-editor:cores')||'t'}catch(e){}$('cmode').value=CM;
+let MMP=30;try{MMP=+localStorage.getItem('campanhas-editor:mm')||30}catch(e){}$('mmP').value=MMP;
+const MMC={};function mmArr(s){const k=s+':'+MMP;if(MMC[k])return MMC[k];const c=D.assets[s].c,o=new Array(c.length).fill(null);let sm=0;
+ for(let i=0;i<c.length;i++){sm+=c[i];if(i>=MMP)sm-=c[i-MMP];if(i>=MMP-1)o[i]=sm/MMP}return MMC[k]=o}
+$('mmP').onchange=e=>{const v=Math.round(+e.target.value);if(!(v>=2&&v<=400)){e.target.value=MMP;return}MMP=v;e.target.value=v;try{localStorage.setItem('campanhas-editor:mm',v)}catch(_){}legend();draw()};
 $('cmode').onchange=e=>{CM=e.target.value;try{localStorage.setItem('campanhas-editor:cores',CM)}catch(_){}draw()};
 // candles coloridos: índice -> gatilhos (modo 't': só os sinais dos trades do setup; 's': todos os sinais disparados do setup)
 function sigMap(si,s){const A=D.assets[s],ks=D.setups[si].kinds,M={};
@@ -248,7 +252,7 @@ $('bAll').onclick=()=>{const N=D.assets[sym].t.length;view.start=0;view.n=N+5;dr
 $('bCsv').onclick=()=>{const rows=[['ativo','setup','gatilho','entrada','preco_entrada','stop','saida','preco_saida','motivo','qtd','pnl_usd','editado']];
  for(const s of D.syms){const A=D.assets[s];for(const t of trades(setupI,s,true)){const q=qty(t);rows.push([s,D.setups[setupI].nome,t.k<0?'manual':KN[t.k],fd(A.t[t.ei]),t.ep,t.sp,fd(A.t[t.xi]),t.xp,t.removed?'removido':t.why,q,(q*(t.xp-t.ep)).toFixed(2),t.removed?'removido':(!t.orig?'adicionado':(t.modified?'alterado':''))])}}
  const b=new Blob([rows.map(r=>r.join(';')).join('\n')],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='campanhas_trades.csv';a.click()};
-function legend(){const k=D.setups[setupI].kinds;$('legend').innerHTML=D.kinds.map((_,i)=>`<span class="chip${k.includes(i)?'':' off'}"><i style="background:var(--k${i})"></i>${KN[i]}</span>`).join('')+`<span class="chip"><i style="background:var(--man)"></i>trade manual</span>${D.setups[setupI].cart?'<span class="chip"><i style="background:var(--lost)"></i>perdido (sem caixa, tracejado cinza)</span><span class="chip"><i style="background:var(--red)"></i>reduzido (caixa parcial)</span>':''}<span class="chip"><i style="background:var(--ma);height:3px"></i>MM50</span><span class="chip"><i style="background:var(--ma30);height:3px"></i>MM30</span><span class="chip"><i style="background:var(--ema);height:3px"></i>MME8</span><span class="chip"><i style="background:var(--dbg);border:1px solid var(--axis)"></i>meses D (fundo)</span><span class="chip"><i style="background:#1e9e4a"></i><i style="background:#d03b3b"></i><i style="background:#e6b422"></i><i style="background:#9b9a92"></i>LENS (faixa): alta · baixa · lateral · ruído</span><span class="chip"><i style="background:#3b6fd4"></i>no pool (faixa azul)</span>`}
+function legend(){const k=D.setups[setupI].kinds;$('legend').innerHTML=D.kinds.map((_,i)=>`<span class="chip${k.includes(i)?'':' off'}"><i style="background:var(--k${i})"></i>${KN[i]}</span>`).join('')+`<span class="chip"><i style="background:var(--man)"></i>trade manual</span>${D.setups[setupI].cart?'<span class="chip"><i style="background:var(--lost)"></i>perdido (sem caixa, tracejado cinza)</span><span class="chip"><i style="background:var(--red)"></i>reduzido (caixa parcial)</span>':''}<span class="chip"><i style="background:var(--ma);height:3px"></i>MM50</span><span class="chip"><i style="background:var(--ma30);height:3px"></i>MM${MMP}</span><span class="chip"><i style="background:var(--ema);height:3px"></i>MME8</span><span class="chip"><i style="background:var(--dbg);border:1px solid var(--axis)"></i>meses D (fundo)</span><span class="chip"><i style="background:#1e9e4a"></i><i style="background:#d03b3b"></i><i style="background:#e6b422"></i><i style="background:#9b9a92"></i>LENS (faixa): alta · baixa · lateral · ruído</span><span class="chip"><i style="background:#3b6fd4"></i>no pool (faixa azul)</span>`}
 // ---------- números ----------
 const f1=(v,suf='%',plus=true)=>v==null||!isFinite(v)?'–':((plus&&v>0?'+':'')+v.toFixed(1)+suf);
 const cls=v=>v>0?'pos':v<0?'neg':'';
@@ -325,7 +329,7 @@ function draw(){rc();const A=D.assets[sym],a=Math.max(0,Math.floor(view.start)),
  ctx.setLineDash([5,4]);ctx.lineWidth=1;ctx.strokeStyle=css.muted;for(const v of [20,80,...D.setups[setupI].lv]){const y=Math.round(yK(v))+.5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(PW(),y);ctx.stroke();ctx.fillStyle=css.muted;ctx.fillText(v,PW()+6,y+4)}ctx.setLineDash([]);
  ctx.fillStyle=css.muted;ctx.fillText(S8?'Slow Stoch 8/3':'Slow Stoch 14/3',6,MH+16);
  for(const[arr,col,w]of[[KD,css.muted,1],[KK,css.ink,1.4]]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();let o2=false;for(let i=a;i<=b;i++){const v=arr[i];if(v==null){o2=false;continue}const x=xOf(i),y=yK(v);o2?ctx.lineTo(x,y):ctx.moveTo(x,y);o2=true}ctx.stroke()}
- for(const[arr,col]of[[A.ma,css.ma],[A.ma30,css.ma30],[A.ema,css.ema]]){ctx.strokeStyle=col;ctx.lineWidth=1.6;ctx.beginPath();let on=false;for(let i=a;i<=b;i++){const v=arr[i];if(v==null){on=false;continue}const x=xOf(i),y=yOf(v);on?ctx.lineTo(x,y):ctx.moveTo(x,y);on=true}ctx.stroke()}
+ for(const[arr,col]of[[A.ma,css.ma],[mmArr(sym),css.ma30],[A.ema,css.ema]]){ctx.strokeStyle=col;ctx.lineWidth=1.6;ctx.beginPath();let on=false;for(let i=a;i<=b;i++){const v=arr[i];if(v==null){on=false;continue}const x=xOf(i),y=yOf(v);on?ctx.lineTo(x,y):ctx.moveTo(x,y);on=true}ctx.stroke()}
  const SM=sigMap(setupI,sym),cw=Math.max(1,Math.min(14,bwv*.7));
  for(let i=a;i<=b;i++){const x=xOf(i),up=A.c[i]>=A.o[i];const sg=SM[i]||[];const col=sg.length?css['k'+sg[0]]:css.candle;
   ctx.strokeStyle=col;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(Math.round(x)+.5,yOf(A.h[i]));ctx.lineTo(Math.round(x)+.5,yOf(A.l[i]));ctx.stroke();
