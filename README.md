@@ -281,5 +281,20 @@ Leitura:
 
 Inside + SSI + Trap MM50 + Gap, `stoch95_8`, risco 130, continua o melhor em D: +658% (DD 27%), R +328% (DD 56%), período todo +960% (DD 49%).
 
+**Teste da regra MM8 no pool (08/12/2026, `POOL_REGRA=mm8`; não adotada).**
+- **Entrada:** MM50 e MM8 (média simples de 8) subindo, MM8 acima da MM50 e LENS em ALTA (senão ALTA SUAVE). Dentro do mesmo LENS, vêm primeiro as que fecham acima da MM8, depois as que fecham acima da MM50. Entre elas, entra a de maior distância entre MM8 e MM50.
+- **Saída:** LENS em baixa, 5 fechamentos seguidos abaixo da MM50 e MM50 caindo.
+- O pool troca menos: 411 eventos, contra 591 da regra atual.
+
+Resultado em `results/campanhas_carteira10k_pool_mm8_x_mm50.xlsx`:
+
+| Melhor com DD até 28% (média dos 20 melhores) | D | R | Período todo |
+|---|---|---|---|
+| Regra atual (MM50) | +658% (605%) | +414% (385%) | +765% (740%) |
+| Regra MM8 | +637% (618%) | +259% (246%) | +684% (592%) |
+| Benchmark do pool, atual / MM8 | +268% / +331% | +199% / +121% | +467% / +451% |
+
+A regra MM8 melhora 68% dos setups em D, mas só 28% em R e 44% no período todo. Ela não se sustenta fora dos meses D.
+
 ## Dados
 `data/` e `results/` ficam fora do git: os dados são do TradingView e podem ser refeitos com `import_tv.py`.
