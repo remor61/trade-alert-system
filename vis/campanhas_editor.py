@@ -19,7 +19,8 @@ from lens_estados import carrega as lens_carrega
 
 # carteira 10k com redução e pool de 5 ações entre as 38 da lista US Stocks, filtro MM50 + LENS fora de baixa (07/12/2026)
 CART = ('carteira10k-r100:ssi+trapmm+gap:stoch95_14,carteira10k-r120:123+trap+trapmm+gap:stoch95_14,'
-        'carteira10k-r90:inside+gap:stoch95_8')
+        'carteira10k-r90:inside+gap:stoch95_8,carteira10k-r130:bvi+ssi+trapmm+gap:stoch85_14:atr5')
+# 4º campo opcional = regra do pool daquele setup: mm50 (padrão), atr<K> (saída rápida por K x ATR14 de hoje), atr<K>pico, atrpct, mm8
 os.environ.setdefault('CARTEIRA_POOL', '5')
 import pool as PL
 SYMS = PL.SYMS
@@ -27,12 +28,20 @@ a = sys.argv[1:]; since = '2011-11-11'; setups = CART   # 15 anos, como a varred
 if '--desde' in a: k = a.index('--desde'); since = a[k + 1]; del a[k:k + 2]
 if '--setups' in a: k = a.index('--setups'); setups = a[k + 1]; del a[k:k + 2]
 since = pd.Timestamp(since).date()
-SET = []
+SET, PR = [], []
 for x in setups.split(','):
     p_ = x.split(':')
-    if len(p_) == 3:   # carteira<banca>k-r<risco>:gatilhos:saída
+    if p_[0].startswith('carteira'):   # carteira<banca>k-r<risco>:gatilhos:saída[:pool]
         b_, r_ = p_[0][len('carteira'):].split('-r'); SET.append((p_[1].split('+'), p_[2], (int(b_.rstrip('k')) * 1000, int(r_))))
-    else: SET.append((p_[0].split('+'), p_[1], None))
+        PR.append(p_[3] if len(p_) > 3 else 'mm50')
+    else: SET.append((p_[0].split('+'), p_[1], None)); PR.append('mm50')
+def regra_pool(pr):   # ajusta a regra do pool (src/pool.py) e limpa o cache da carteira
+    if pr.startswith('atr') and pr != 'atrpct':
+        PL.REGRA, PL.ATR_REF = 'atr', ('pico' if pr.endswith('pico') else 'hoje'); PL.K_ATR = float(pr[3:].replace('pico', '') or 4)
+    else: PL.REGRA = pr
+    if 'K' in globals(): K._POOL = None
+PNOME = lambda pr: '' if pr == 'mm50' else ' · pool ' + ({'atrpct': 'percentil do ATR', 'mm8': 'MM8'}.get(pr) or
+                                                       f"saída K = {pr[3:].replace('pico', '') or 4} × ATR{' do pico' if pr.endswith('pico') else ''}")
 syms = a or SYMS.split()
 
 # trades das carteiras: {i_setup: {(sym, edate, kind): (qtd, reduzido)}}
@@ -45,12 +54,13 @@ if any(c for *_, c in SET):
     P = [(x.replace('_', '.'), st, dt, out) for x, st, dt, out in P]
     for i, (kinds, ex, c) in enumerate(SET):
         if not c: continue
-        K.BANK = c[0]; T, cnt = K.carteira(tuple(kinds), ex, f'{c[0]}-{c[1]}', P)
+        regra_pool(PR[i]); K.BANK = c[0]; T, cnt = K.carteira(tuple(kinds), ex, f'{c[0]}-{c[1]}', P)
         CT[i] = {(t[0], t[2], t[1]): (int(t[7]), int(t[10])) for t in T}
         CL[i] = {(x[0], x[2], x[1]): int(x[6]) for x in K.PERDIDOS}   # sinais perdidos por falta de caixa
         print('carteira', c, '+'.join(kinds), ex, len(T), 'trades', f'{100 * sum(t[8] for t in T) / c[0]:+.1f}%', cnt)
 
-PMAP = PL.calcula(syms)[0]   # pool no fechamento de cada dia (vale para as entradas do dia seguinte)
+PMAP = {}   # pool no fechamento de cada dia (vale para as entradas do dia seguinte), por regra
+for pr in dict.fromkeys(PR): regra_pool(pr); PMAP[pr] = PL.calcula(syms)[0]
 assets = {}
 for sym in syms:
     key = sym.replace('.', '_')
@@ -101,7 +111,7 @@ for sym in syms:
                        k8=[None if v != v else round(float(v), 1) for v in d['k8'][sl]],
                        kd8=[None if v != v else round(float(v), 1) for v in pd.Series(d['k8']).rolling(3).mean().values[sl]],
                        lens=[LE.get(x) for x in d['date'][sl]], filt=[int(x) for x in d['trend'][sl]],
-                       pool=[int(sym in PMAP.get(x, ())) for x in d['date'][sl]],
+                       pools={pr: [int(sym in M.get(x, ())) for x in d['date'][sl]] for pr, M in PMAP.items()},
                        sig={str(k): sorted(v) for k, v in sig.items()}, trades=tr, lost=lost)
     print(sym, [len(x) for x in tr])
 
@@ -113,11 +123,11 @@ for p_ in ('14', '8'):
 def lv(e):   # níveis extras tracejados no painel do Slow Stoch
     return {'stoch85': [85], 'stoch90': [90], 'stoch95': [70, 95], 'stochcx': [70]}.get(e.split('_')[0], [])
 bk = lambda b: f'{b:,}'.replace(',', '.')
-data = dict(kinds=C.KINDS, setups=[dict(id=(f'carteira{c[0] // 1000}k-r{c[1]}:' if c else '') + f"{'+'.join(k)}:{e}",
-                                        nome=(f'Carteira {c[0] // 1000}k risco {c[1]} · ' if c else '') + ' + '.join(nm[x] for x in k) + ' · ' + sx[e],
+data = dict(kinds=C.KINDS, setups=[dict(id=(f'carteira{c[0] // 1000}k-r{c[1]}:' if c else '') + f"{'+'.join(k)}:{e}" + ('' if pr == 'mm50' else ':' + pr), pool=pr,
+                                        nome=(f'Carteira {c[0] // 1000}k risco {c[1]} · ' if c else '') + ' + '.join(nm[x] for x in k) + ' · ' + sx[e] + PNOME(pr),
                                         kinds=[C.KINDS.index(x) for x in k], k8=e.endswith('_8'), lv=lv(e),
                                         cart=dict(bank=c[0], risk=c[1], lo=0.85 * c[1], hi=1.15 * c[1]) if c else None)
-                                    for k, e, c in SET], syms=syms, assets=assets, months=MONTHS, since=str(since),
+                                    for (k, e, c), pr in zip(SET, PR)], syms=syms, assets=assets, months=MONTHS, since=str(since),
             dmonths=sorted({str(m)[:7] for m in pd.period_range('2000-01', pd.Timestamp.today(), freq='M') if is_dev(np.array([m.start_time.date()]))[0]}),
             bench={r.ativo: round(100 * r.soma, 1) for r in BM.tabela(syms, since)[0].itertuples()})
 
@@ -321,7 +331,7 @@ function draw(){rc();const A=D.assets[sym],a=Math.max(0,Math.floor(view.start)),
  ctx.strokeStyle=css.grid;ctx.lineWidth=1;ctx.fillStyle=css.muted;for(let v=Math.ceil(lo/st)*st;v<=hi;v+=st){const y=Math.round(yOf(v))+.5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(PW(),y);ctx.stroke();ctx.fillText(v>=100?v.toFixed(0):v.toFixed(2),PW()+6,y+4)}
  let lm=null;for(let i=a;i<=b;i++){const mo=A.t[i].slice(0,7);if(mo!==lm){const mm=+mo.slice(5);if(i>a&&(view.n<160||mm===1||(view.n<500&&mm%3===1))){ctx.fillStyle=css.muted;ctx.fillText(mm===1?mo.slice(0,4):mo.slice(5)+'/'+mo.slice(2,4),xOf(i)-8,H-7)}lm=mo}}
  // faixa do LENS (estado de cada dia lido só com as velas até ele, como no filtro)
- if(A.pool){const y0=MH-17;ctx.fillStyle='#3b6fd4';for(let i=a;i<=b;i++)if(A.pool[i])ctx.fillRect(xOf(i)-bwv/2,y0,Math.max(1,bwv+.5),6)}
+ const APL=A.pools&&A.pools[D.setups[setupI].pool];if(APL){const y0=MH-17;ctx.fillStyle='#3b6fd4';for(let i=a;i<=b;i++)if(APL[i])ctx.fillRect(xOf(i)-bwv/2,y0,Math.max(1,bwv+.5),6)}
  if(A.lens){const y0=MH-9;for(let i=a;i<=b;i++){const e=A.lens[i];if(e==null)continue;ctx.fillStyle=LC[e];ctx.fillRect(xOf(i)-bwv/2,y0,Math.max(1,bwv+.5),7)}}
  // painel do Slow Stoch do setup (14/3 ou 8/3; %K e %D 3), com 20/80 e os níveis da saída tracejados
  const S8=D.setups[setupI].k8,KK=S8?A.k8:A.k,KD=S8?A.kd8:A.kd;
@@ -379,7 +389,7 @@ cv.addEventListener('pointermove',e=>{const r=cv.getBoundingClientRect(),px=e.cl
   tip.style.display='block';tip.style.left=Math.min(px+14,box.clientWidth-tip.offsetWidth)+'px';tip.style.top=Math.max(0,py-50)+'px';cv.style.cursor='grabbing';return}
  if(drag){if(Math.abs(e.clientX-drag.x)>4)drag.moved=true;if(drag.moved){view.start=drag.s-(e.clientX-drag.x)/bw();clamp();tip.style.display='none';draw();return}}
  const i=idxAt(px),A=D.assets[sym];if(i>=0&&i<N()&&px<PW()){hover=i;draw();const t=mode?null:hit(px,py);
-  let h=`<b>${fd(A.t[i])}</b><br>A ${fp(A.o[i])} · M ${fp(A.h[i])} · m ${fp(A.l[i])} · F ${fp(A.c[i])}`;const sg=sigMap(setupI,sym)[i]||[];if(sg.length)h+='<br>Sinal: '+sg.map(k=>KN[k]).join(' · ');if(A.lens){const e=A.lens[i];h+='<br>LENS: '+(e==null?'sem leitura':`<b style="color:${LC[e]}">${LN[e]}</b>`)+' · filtro no fechamento: '+(A.filt[i]?'libera':'bloqueia')}if(A.pool)h+='<br>Pool no fechamento: '+(A.pool[i]?'<b style="color:#3b6fd4">dentro</b>':'fora')
+  let h=`<b>${fd(A.t[i])}</b><br>A ${fp(A.o[i])} · M ${fp(A.h[i])} · m ${fp(A.l[i])} · F ${fp(A.c[i])}`;const sg=sigMap(setupI,sym)[i]||[];if(sg.length)h+='<br>Sinal: '+sg.map(k=>KN[k]).join(' · ');if(A.lens){const e=A.lens[i];h+='<br>LENS: '+(e==null?'sem leitura':`<b style="color:${LC[e]}">${LN[e]}</b>`)+' · filtro no fechamento: '+(A.filt[i]?'libera':'bloqueia')}const APL=A.pools&&A.pools[D.setups[setupI].pool];if(APL)h+='<br>Pool no fechamento: '+(APL[i]?'<b style="color:#3b6fd4">dentro</b>':'fora')
   if(t)h+=`<br>${t.removed?'(removido) ':''}Trade ${t.k<0?'manual':KN[t.k]}: ${fd(A.t[t.ei])} ${fp(t.ep)} → ${fd(A.t[t.xi])} ${fp(t.xp)}${t.red&&t.q!=null?` · <b style="color:${css.red}">reduzido: ${t.q} ações (faltou caixa)</b>`:''} · clique para editar`;
   for(const L of (A.lost&&A.lost[setupI])||[])if(L[0]===i){const pl=L[7]*(L[5]-L[3]);h+=`<br><b style="color:${css.lost}">Sinal perdido (sem caixa)</b>: ${KN[L[2]]} ${fp(L[3])} → ${fd(A.t[L[1]])} ${fp(L[5])} · teria dado ${(pl>0?'+':'')+pl.toFixed(0)} USD com ${L[7]} ações`}
   if(mode==='new1')h+='<br><b>Clique para marcar a entrada</b>';if(mode==='new2'||mode==='exit')h+='<br><b>Clique para marcar a saída</b>';
