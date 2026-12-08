@@ -29,6 +29,8 @@ Saídas (cada teste roda com todas): topo (último topo diário acima da entrada
   Stop do gap (CAMP_GAP_STOP): pct1 (padrão desde 06/12/2026: entrada - 1%, sem olhar o futuro), atual (o padrão anterior:
   candle de alta = mínima do dia com a folga; de baixa = abertura; usa a cor do candle, que só se sabe no fechamento),
   atr05 / atr1 (entrada - 0,5 / 1 ATR14 do dia anterior),
+  fundo30 (teste de 08/12/2026: mínima com a folga do fundo de 3 candles mais recente, já confirmado antes do gap, até 30
+  pregões atrás e com mínima <= abertura do gap - 1%; sem fundo assim, entrada - 1% como pct1),
   min5 (menor mínima dos 5 pregões anteriores com a folga, se abaixo da abertura; senão abertura - 1%), fases (no dia da
   entrada stop na abertura - 1 ATR; do dia seguinte em diante na mínima do candle do gap com a folga), fech (no dia da entrada
   sai no fechamento se fechar abaixo da abertura; depois, mínima do candle do gap com a folga; quantidade como em fases),
@@ -169,6 +171,10 @@ def gap_stop(d, e, px):
     if GAP_STOP == 'atr05': return px - 0.5 * atr[e - 1]
     if GAP_STOP == 'atr1': return px - atr[e - 1]
     if GAP_STOP == 'pct1': return px * 0.99
+    if GAP_STOP == 'fundo30':   # fundo de 3 candles mais recente, confirmado antes do gap, até 30 pregões, com mínima <= abertura - 1%
+        for k in range(e - 2, max(e - 31, 0), -1):
+            if l[k] < l[k - 1] and l[k] < l[k + 1] and l[k] <= 0.99 * o[e]: return fib_low(h, l, k)
+        return px * 0.99   # sem fundo assim: regra pct1
     if GAP_STOP == 'min5':
         k = e - 5 + int(np.argmin(l[e - 5:e]))
         return fib_low(h, l, k) if l[k] < o[e] else o[e] * 0.99
