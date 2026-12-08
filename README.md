@@ -296,5 +296,21 @@ Resultado em `results/campanhas_carteira10k_pool_mm8_x_mm50.xlsx`:
 
 A regra MM8 melhora 68% dos setups em D, mas só 28% em R e 44% no período todo. Ela não se sustenta fora dos meses D.
 
+**Teste de saídas do pool por volatilidade (08/12/2026; nenhuma adotada).** A entrada no pool é a padrão nos dois testes. Resultado em `results/campanhas_carteira10k_pool_saidas_atr.xlsx`.
+- `POOL_REGRA=atr`, com K = 4:
+  - **Saída rápida:** fechamento abaixo do maior fechamento desde a entrada − 4 × ATR14 (ATR de hoje, ou `POOL_ATR=pico` para o ATR do dia do maior fechamento) e abaixo da MM30. Depois dela, a ação só volta ao pool depois de fechar acima da MM30.
+  - **Saída lenta:** LENS em baixa e 3 fechamentos abaixo de MM50 − 1 ATR.
+- `POOL_REGRA=atrpct`: com o ATR14 acima da mediana de 252 pregões, vale a saída padrão. Senão, LENS em baixa, 5 fechamentos abaixo da MM50 e MM50 caindo.
+
+| Média dos 20 melhores com DD até 35% (setups que melhoram contra a atual) | D | R | Período todo |
+|---|---|---|---|
+| Atual | 702% | 479% | 913% |
+| K = 4, ATR de hoje | 652% (63%) | 460% (67%) | 934% (70%) |
+| K = 4, ATR do pico | 628% (62%) | 334% (40%) | 822% (48%) |
+| Percentil do ATR > 50 | 773% (90%) | 360% (4%) | 854% (33%) |
+
+- **K = 4 com ATR de hoje** é a única regra que melhora a maioria dos setups em D e também em R. Mas os setups do editor pioram com ela, e o melhor com DD até 28% no período todo (+932%) vem de uma só família (Trap + Trap MM50 + Gap `stoch85_14`), com DD de 37% a 52% em R.
+- **O percentil do ATR** repete o padrão da regra MM8: muito bom em D e ruim em R. Na queda, o ATR já está acima da mediana em 92% das saídas, então a regra quase sempre cai na saída padrão.
+
 ## Dados
 `data/` e `results/` ficam fora do git: os dados são do TradingView e podem ser refeitos com `import_tv.py`.
