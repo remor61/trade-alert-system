@@ -348,5 +348,11 @@ Em D e em R ela fica acima dos dois setups fixos e com o menor DD. No período t
 - **Por quê:** em D, quando um gap é perdido por falta de caixa, ~80% do caixa está preso em outros gaps; reservar caixa contra SSI ou 123 + Trap quase não recupera gaps (A: de 57 perdidos para 47–59). E os gaps perdidos valem pouco: 0 USD (A) e 29 USD (B) por trade com risco de 100, contra 117 e 152 dos gaps aceitos (os gaps se amontoam nas quedas fortes, e os últimos do amontoado rendem menos).
 - Benchmark (ações do pool compradas e mantidas nos mesmos meses, soma): D 268%, R 199%, período todo 467%.
 
+**Check do gap com barras de 1h (09/12/2026; não muda o padrão).** As 20 melhores da varredura atual (banca 10k, DD ≤ 35%, mesmos pools), desde 03/01/2023 (início do 1h), com o dia da entrada do gap resolvido hora a hora (`CAMP_GAP=1h_gap`: barra em que o preço chega ao gatilho e stop de −1% depois da entrada; os outros gatilhos seguem o diário). 1h das 38 ações do pool buscado em 09/12/2026.
+- Média das 20, meses D: diário 111,3% (DD 22,9%) → 1h 87,7% (DD 25,5%); só os gaps 81,5% → 60,7%. Período todo (conferência): 144,9% → 106,7%; gaps 125,0% → 96,4%.
+- Por trade de gap (sem repetir), risco de 100 USD: D 128 → 115 USD, período todo 129 → 119 USD. Stops no próprio dia da entrada: D 72 → 109 (37 a mais só no 1h; 2 só no diário). Na carteira a perda é maior que por trade, porque os stops do mesmo dia liberam caixa para outros gaps, que rendem menos.
+- Benchmark (ações do pool compradas e mantidas nos mesmos meses, desde 03/01/2023, soma): D 112%, período todo 178%. Neste período curto, as 20 melhores ficam no nível do benchmark com o diário e abaixo dele com o 1h.
+- Ressalva: em ações pequenas (RDVT, PLMR, AMSC, EZPW, NTRA, HALO, IREN) a máxima/mínima das barras de 1h (só pregão regular) difere do diário em mais de 0,2% em 23–74% dos dias; quando o 1h não chega ao gatilho, o dia segue a convenção diária.
+
 ## Dados
 `data/` e `results/` ficam fora do git: os dados são do TradingView e podem ser refeitos com `import_tv.py`.
