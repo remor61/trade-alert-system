@@ -61,8 +61,12 @@ GAP_PIOR = os.environ.get('CAMP_GAP') == 'pior'
 # gatilhos: barra da entrada, mínima conhecida até ela (stop do gap) e stop/alvo no resto do dia. Dias sem dado intradiário
 # seguem a convenção diária. Sufixo _pior (1h_pior, 15m_pior): dentro da barra da entrada a mínima vem sempre depois dela.
 _MODE = os.environ.get('CAMP_GAP', '')
-INTRA = {'1h': 'h1.csv', '15m': 'm15.csv', '1h_gap': 'h1.csv'}.get(_MODE.replace('_pior', ''))
-INTRA_SO_GAP = _MODE == '1h_gap'   # check de 09/12/2026: 1h só no dia da entrada do gap; os outros gatilhos seguem o diário
+INTRA = {'1h': 'h1.csv', '15m': 'm15.csv', '1h_gap': 'h1.csv', '5m_gap': 'm5_ibkr.csv'}.get(_MODE.replace('_pior', ''))
+INTRA_SO_GAP = _MODE in ('1h_gap', '5m_gap')   # check de 09/12/2026: intradiário só no dia da entrada do gap; os outros gatilhos seguem o diário
+# 5m_gap (09/12/2026): barras de 5 min da IBKR (src/import_ibkr.py, só pregão regular) dão só a ORDEM dos preços no dia da
+# entrada do gap; preços (entrada, stop, máxima/mínima do dia) continuam os do diário do TradingView. O stop no dia da entrada
+# só acontece se a mínima do diário chega ao stop E alguma barra de 5 min depois da entrada chega a ele.
+INTRA_ORDEM = _MODE == '5m_gap'
 INTRA_PIOR = _MODE.endswith('_pior') and INTRA is not None
 FIB = float(os.environ.get('CAMP_FIB', '0.14'))   # folga do stop: mínima - FIB x amplitude do candle de referência
 GAP_STOP = os.environ.get('CAMP_GAP_STOP', 'pct1')   # padrão desde 06/12/2026 (antes 'atual')
@@ -199,8 +203,9 @@ def candidates(d, buys, kinds, start_date):
                 st = gap_stop(d, e, px) if kind == 'gap' else stop
                 B = d['h1'].get(d['date'][e]) if (not (GAP_INTRA_SO or INTRA_SO_GAP) or kind == 'gap') else None
                 if B is not None and (r := entry_1h(B, trig)) is not None:
-                    hk, px, lsf = r
-                    if kind == 'gap': st = px * 0.99 if GAP_STOP == 'pct1' else lsf - FIB * (px - lsf)
+                    hk, px1, lsf = r
+                    if not INTRA_ORDEM: px = px1
+                    if kind == 'gap' and not INTRA_ORDEM: st = px * 0.99 if GAP_STOP == 'pct1' else lsf - FIB * (px - lsf)
                 elif kind == 'gap' and GAP_STOP == 'intra': st = None   # sem 1h nesse dia: fora do teste
                 if st is not None and st == st and d['date'][e] >= start_date and dev[e] and d['trend'][e - 1] and st < px:
                     cands.append((e, px, KINDS.index(kind), kind, s, st, hk))
@@ -235,6 +240,15 @@ def bar_path(o, h, l, c, px=None):
 
 def sim(d, e, px, st, tg, exit_kind, sells_by_bar, hk=None):
     o, h, l, c, k = d['o'], d['h'], d['l'], d['c'], d['k']; n = len(c)
+    if hk is not None and INTRA_ORDEM:   # 5m_gap: ordem pelo 5 min, preços pelo diário
+        B = d['h1'][d['date'][e]]
+        if l[e] <= st:
+            for i in range(hk, len(B)):
+                ho, hh, hl, hc = B[i]
+                if any(p <= st for p in ([ho] if i > hk else []) + bar_path(ho, hh, hl, hc, px if i == hk else None)):
+                    return e, st, 'stop'
+        if tg is not None and h[e] >= tg: return e, tg, 'alvo'
+        return sim_after(d, e, st, tg, exit_kind, sells_by_bar)
     if hk is not None:   # dia da entrada barra a barra (intradiário)
         B = d['h1'][d['date'][e]]
         for i in range(hk, len(B)):
