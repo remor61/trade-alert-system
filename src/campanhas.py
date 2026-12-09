@@ -61,7 +61,8 @@ GAP_PIOR = os.environ.get('CAMP_GAP') == 'pior'
 # gatilhos: barra da entrada, mínima conhecida até ela (stop do gap) e stop/alvo no resto do dia. Dias sem dado intradiário
 # seguem a convenção diária. Sufixo _pior (1h_pior, 15m_pior): dentro da barra da entrada a mínima vem sempre depois dela.
 _MODE = os.environ.get('CAMP_GAP', '')
-INTRA = {'1h': 'h1.csv', '15m': 'm15.csv'}.get(_MODE.replace('_pior', ''))
+INTRA = {'1h': 'h1.csv', '15m': 'm15.csv', '1h_gap': 'h1.csv'}.get(_MODE.replace('_pior', ''))
+INTRA_SO_GAP = _MODE == '1h_gap'   # check de 09/12/2026: 1h só no dia da entrada do gap; os outros gatilhos seguem o diário
 INTRA_PIOR = _MODE.endswith('_pior') and INTRA is not None
 FIB = float(os.environ.get('CAMP_FIB', '0.14'))   # folga do stop: mínima - FIB x amplitude do candle de referência
 GAP_STOP = os.environ.get('CAMP_GAP_STOP', 'pct1')   # padrão desde 06/12/2026 (antes 'atual')
@@ -196,10 +197,10 @@ def candidates(d, buys, kinds, start_date):
                 # gap: stop na mínima do candle que fechou o gap, conhecida até a entrada
                 # (alta O->L->H: a mínima veio antes; baixa O->H->L: até a entrada a mínima era a abertura)
                 st = gap_stop(d, e, px) if kind == 'gap' else stop
-                B = d['h1'].get(d['date'][e]) if (not GAP_INTRA_SO or kind == 'gap') else None
+                B = d['h1'].get(d['date'][e]) if (not (GAP_INTRA_SO or INTRA_SO_GAP) or kind == 'gap') else None
                 if B is not None and (r := entry_1h(B, trig)) is not None:
                     hk, px, lsf = r
-                    if kind == 'gap': st = lsf - FIB * (px - lsf)
+                    if kind == 'gap': st = px * 0.99 if GAP_STOP == 'pct1' else lsf - FIB * (px - lsf)
                 elif kind == 'gap' and GAP_STOP == 'intra': st = None   # sem 1h nesse dia: fora do teste
                 if st is not None and st == st and d['date'][e] >= start_date and dev[e] and d['trend'][e - 1] and st < px:
                     cands.append((e, px, KINDS.index(kind), kind, s, st, hk))
