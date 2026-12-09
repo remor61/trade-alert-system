@@ -176,7 +176,8 @@ th,td{padding:3px 6px;border-bottom:1px solid var(--grid);text-align:right}
  <button id="bResetAll">Desfazer todas (este setup)</button>
  <button id="bCsv">Exportar trades (CSV)</button>
  <button id="bAll">Ver tudo</button>
- <label>MM <input id="mmP" type="number" min="2" max="400" step="1" value="30" style="width:64px" title="Período da média simples desenhada em azul"></label>
+ <label><input id="mmV" type="checkbox" checked style="width:auto"> MM</label> <input id="mmP" type="number" min="2" max="400" step="1" value="30" style="width:64px" title="Período da média simples desenhada em azul">
+ <label>Painel <select id="pnl"><option value="st">Slow Stoch</option><option value="atr">ATR 14</option></select></label>
  <label>Cores <select id="cmode"><option value="t">sinais dos trades</option><option value="s">todos os sinais disparados</option></select></label>
 </div>
 <div class="legend" id="legend"></div>
@@ -240,6 +241,13 @@ let CM='t';try{CM=localStorage.getItem('campanhas-editor:cores')||'t'}catch(e){}
 let MMP=30;try{MMP=+localStorage.getItem('campanhas-editor:mm')||30}catch(e){}$('mmP').value=MMP;
 const MMC={};function mmArr(s){const k=s+':'+MMP;if(MMC[k])return MMC[k];const c=D.assets[s].c,o=new Array(c.length).fill(null);let sm=0;
  for(let i=0;i<c.length;i++){sm+=c[i];if(i>=MMP)sm-=c[i-MMP];if(i>=MMP-1)o[i]=sm/MMP}return MMC[k]=o}
+let MMV=true,PNL='st';try{MMV=localStorage.getItem('campanhas-editor:mmv')!=='0';PNL=localStorage.getItem('campanhas-editor:pnl')||'st'}catch(e){}
+$('mmV').checked=MMV;$('pnl').value=PNL;
+$('mmV').onchange=e=>{MMV=e.target.checked;try{localStorage.setItem('campanhas-editor:mmv',MMV?'1':'0')}catch(_){}draw()};
+$('pnl').onchange=e=>{PNL=e.target.value;try{localStorage.setItem('campanhas-editor:pnl',PNL)}catch(_){}draw()};
+const ATC={};function atrArr(s){if(ATC[s])return ATC[s];const A=D.assets[s],n=A.c.length,o=new Array(n).fill(null);let r=null,sm=0;   // ATR 14 de Wilder (RMA), como o TradingView
+ for(let i=0;i<n;i++){const tr=i?Math.max(A.h[i]-A.l[i],Math.abs(A.h[i]-A.c[i-1]),Math.abs(A.l[i]-A.c[i-1])):A.h[i]-A.l[i];
+  if(i<14){sm+=tr;if(i===13){r=sm/14;o[i]=r}}else{r=(r*13+tr)/14;o[i]=r}}return ATC[s]=o}
 $('mmP').onchange=e=>{const v=Math.round(+e.target.value);if(!(v>=2&&v<=400)){e.target.value=MMP;return}MMP=v;e.target.value=v;try{localStorage.setItem('campanhas-editor:mm',v)}catch(_){}legend();draw()};
 $('cmode').onchange=e=>{CM=e.target.value;try{localStorage.setItem('campanhas-editor:cores',CM)}catch(_){}draw()};
 // candles coloridos: índice -> gatilhos (modo 't': só os sinais dos trades do setup; 's': todos os sinais disparados do setup)
@@ -326,10 +334,16 @@ function draw(){rc();const A=D.assets[sym],a=Math.max(0,Math.floor(view.start)),
  // painel do Slow Stoch do setup (14/3 ou 8/3; %K e %D 3), com 20/80 e os níveis da saída tracejados
  const S8=D.setups[setupI].k8,KK=S8?A.k8:A.k,KD=S8?A.kd8:A.kd;
  ctx.strokeStyle=css.axis;ctx.beginPath();ctx.moveTo(0,MH+.5);ctx.lineTo(PW(),MH+.5);ctx.stroke();
+ if(PNL==='atr'){const AR=atrArr(sym);let amn=Infinity,amx=-Infinity;for(let i=a;i<=b;i++){const v=AR[i];if(v==null)continue;amn=Math.min(amn,v);amx=Math.max(amx,v)}
+  if(amx>amn){const pad=(amx-amn)*.08;amn-=pad;amx+=pad;const yA=v=>MH+8+(SH-14)*(1-(v-amn)/(amx-amn));ctx.fillStyle=css.muted;
+   for(const v of [amn+pad,amx-pad]){ctx.fillText(v>=10?v.toFixed(1):v.toFixed(2),PW()+6,yA(v)+4)}
+   const hv=hover!=null&&AR[hover]!=null?` · ${fp(AR[hover])} (${(100*AR[hover]/A.c[hover]).toFixed(2)}% do preço)`:'';ctx.fillText('ATR 14'+hv,6,MH+16);
+   ctx.strokeStyle=css.ink;ctx.lineWidth=1.4;ctx.beginPath();let o2=false;for(let i=a;i<=b;i++){const v=AR[i];if(v==null){o2=false;continue}const x=xOf(i),y=yA(v);o2?ctx.lineTo(x,y):ctx.moveTo(x,y);o2=true}ctx.stroke()}}
+ else{
  ctx.setLineDash([5,4]);ctx.lineWidth=1;ctx.strokeStyle=css.muted;for(const v of [20,80,...D.setups[setupI].lv]){const y=Math.round(yK(v))+.5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(PW(),y);ctx.stroke();ctx.fillStyle=css.muted;ctx.fillText(v,PW()+6,y+4)}ctx.setLineDash([]);
  ctx.fillStyle=css.muted;ctx.fillText(S8?'Slow Stoch 8/3':'Slow Stoch 14/3',6,MH+16);
- for(const[arr,col,w]of[[KD,css.muted,1],[KK,css.ink,1.4]]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();let o2=false;for(let i=a;i<=b;i++){const v=arr[i];if(v==null){o2=false;continue}const x=xOf(i),y=yK(v);o2?ctx.lineTo(x,y):ctx.moveTo(x,y);o2=true}ctx.stroke()}
- for(const[arr,col]of[[A.ma,css.ma],[mmArr(sym),css.ma30],[A.ema,css.ema]]){ctx.strokeStyle=col;ctx.lineWidth=1.6;ctx.beginPath();let on=false;for(let i=a;i<=b;i++){const v=arr[i];if(v==null){on=false;continue}const x=xOf(i),y=yOf(v);on?ctx.lineTo(x,y):ctx.moveTo(x,y);on=true}ctx.stroke()}
+ for(const[arr,col,w]of[[KD,css.muted,1],[KK,css.ink,1.4]]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();let o2=false;for(let i=a;i<=b;i++){const v=arr[i];if(v==null){o2=false;continue}const x=xOf(i),y=yK(v);o2?ctx.lineTo(x,y):ctx.moveTo(x,y);o2=true}ctx.stroke()}}
+ for(const[arr,col]of[[A.ma,css.ma],...(MMV?[[mmArr(sym),css.ma30]]:[]),[A.ema,css.ema]]){ctx.strokeStyle=col;ctx.lineWidth=1.6;ctx.beginPath();let on=false;for(let i=a;i<=b;i++){const v=arr[i];if(v==null){on=false;continue}const x=xOf(i),y=yOf(v);on?ctx.lineTo(x,y):ctx.moveTo(x,y);on=true}ctx.stroke()}
  const SM=sigMap(setupI,sym),cw=Math.max(1,Math.min(14,bwv*.7));
  for(let i=a;i<=b;i++){const x=xOf(i),up=A.c[i]>=A.o[i];const sg=SM[i]||[];const col=sg.length?css['k'+sg[0]]:css.candle;
   ctx.strokeStyle=col;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(Math.round(x)+.5,yOf(A.h[i]));ctx.lineTo(Math.round(x)+.5,yOf(A.l[i]));ctx.stroke();
@@ -349,7 +363,7 @@ function draw(){rc();const A=D.assets[sym],a=Math.max(0,Math.floor(view.start)),
   ctx.fillStyle=t.k<0?css.man:css['k'+t.k];ctx.strokeStyle=isSel?css.sel:css.panel;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(xe,ye-7);ctx.lineTo(xe-6,ye+4);ctx.lineTo(xe+6,ye+4);ctx.closePath();ctx.stroke();ctx.fill();
   ctx.fillStyle=win?css.win:css.loss;ctx.beginPath();ctx.arc(xx,yx,isSel?6:4.5,0,7);ctx.stroke();ctx.fill();
   if(t.red&&t.q!=null&&!t.removed)PL.push([bwv>=3?'reduzido':'R',xe,yOf(A.l[t.ei])+14,css.red]);ctx.globalAlpha=1;
-  if(isSel&&!t.removed){ctx.strokeStyle=css.loss;ctx.globalAlpha=.6;ctx.beginPath();ctx.moveTo(xx,yx);ctx.lineTo(xx,yK(KK[t.xi]??50));ctx.setLineDash([2,3]);ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1}}
+  if(isSel&&!t.removed&&PNL==="st"){ctx.strokeStyle=css.loss;ctx.globalAlpha=.6;ctx.beginPath();ctx.moveTo(xx,yx);ctx.lineTo(xx,yK(KK[t.xi]??50));ctx.setLineDash([2,3]);ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1}}
  for(const[txt,x,y,col] of PL)pill(txt,x,y,col);
  if(draft&&draft.ei!=null){ctx.strokeStyle=css.sel;ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(xOf(draft.ei),TOP);ctx.lineTo(xOf(draft.ei),H-TA);ctx.stroke();ctx.setLineDash([])}
  ctx.strokeStyle=css.axis;ctx.beginPath();ctx.moveTo(PW()+.5,TOP);ctx.lineTo(PW()+.5,H-TA);ctx.stroke();
