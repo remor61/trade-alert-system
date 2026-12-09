@@ -71,7 +71,7 @@ for nome, alto, reg in [('fixo A: SSI + Gap r110', True, None), ('fixo B: 123 + 
         [(f'{k} -> {x}', x == 'A', REG[k]) for k in REG for x in ('A', 'B')]:
     R, uso = roda(alto, reg)
     rows.append(dict(regra=nome, ret=R['ret'], dd=R['dd'], pf=R['pf'], trades=R['trades'], **{f'pct_A': 100 * uso['A'] / max(1, uso['A'] + uso['B'])},
-                     **{f'r{y}': R.get(f'ret_{y}', 0) for y in range(2012, 2027)}))
+                     **{f'r{y}': R.get(f'ret_{y}', 0) for y in range(2012, 2027)}, **{f'dd{y}': R.get(f'dd_{y}', 0) for y in range(2012, 2027)}))
     print(nome, round(R['ret']), round(R['dd']), flush=True)
 df = pd.DataFrame(rows)
 df.to_csv(os.path.join(RESULTS, f'campanhas_regime_setup_{MONTHS}.csv'), index=False)
