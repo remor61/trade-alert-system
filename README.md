@@ -342,5 +342,11 @@ Em D e em R ela fica acima dos dois setups fixos e com o menor DD. No período t
 - **Escolha anual pela regra que foi melhor nos 1, 2 ou 3 anos anteriores:** 904%, 855% e 752%, contra 926%, 870% e 861% do A fixo nos mesmos períodos.
 - Melhores casos que batem os fixos nos três períodos (dentro do esperado pelo acaso): vol. do VOO acima da mediana **e** VOO a menos de 3% do topo → B: D 532% (DD 35%), R 430% (41%), período todo 1.025% (35%); % do pool acima da MM50 acima da mediana, troca após 20 pregões → B: D 535% (30%), R 384% (53%), período todo 1.011% (34%).
 
+**Prioridade do gap na carteira (09/12/2026; nenhuma regra adotada).** `src/alternancia/gap_prioridade.py`, planilha `results/campanhas_gap_prioridade.xlsx`. Mesmos A e B. Regras: reservar caixa para o gap (entradas que não são gap só usam o caixa acima de 1.000 a 6.000 USD), limitar as posições que não são gap (1 a 5 ao mesmo tempo), gap primeiro entre as entradas do mesmo pregão, e combinações.
+- **Pela escolha em D, nada melhora.** A: a melhor em D é reserva 4.000 (467% contra 456%), que perde em R (364% contra 367%) e no período todo (940% contra 951%). B: a melhor em D é gap primeiro (542% contra 519%), que perde em R (275% contra 285%) e no período todo (880% contra 910%).
+- "Máx. 2 não-gap" em B bate o atual nos três (D 529%, R 337%, período todo 999%), mas não é a escolhida em D, sobe o DD (período todo 44% contra 35%; R 56% contra 51%) e o efeito não segue o N (3 ajuda, 4 piora, 5 ≈ atual).
+- **Por quê:** em D, quando um gap é perdido por falta de caixa, ~80% do caixa está preso em outros gaps; reservar caixa contra SSI ou 123 + Trap quase não recupera gaps (A: de 57 perdidos para 47–59). E os gaps perdidos valem pouco: 0 USD (A) e 29 USD (B) por trade com risco de 100, contra 117 e 152 dos gaps aceitos (os gaps se amontoam nas quedas fortes, e os últimos do amontoado rendem menos).
+- Benchmark (ações do pool compradas e mantidas nos mesmos meses, soma): D 268%, R 199%, período todo 467%.
+
 ## Dados
 `data/` e `results/` ficam fora do git: os dados são do TradingView e podem ser refeitos com `import_tv.py`.
