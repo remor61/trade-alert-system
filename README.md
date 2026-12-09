@@ -335,5 +335,12 @@ A regra MM8 melhora 68% dos setups em D, mas só 28% em R e 44% no período todo
 
 Em D e em R ela fica acima dos dois setups fixos e com o menor DD. No período todo fica entre os dois (as simulações não se somam: o caixa e as posições abertas mudam de um período para outro). A vantagem é pequena e a regra foi escolhida entre 8; o ganho mais claro é no DD de R.
 
+**Estudo amplo de alternância entre os dois setups (08/12/2026; nenhuma regra adotada).** `src/alternancia/`, planilha `results/campanhas_alternancia_setups.xlsx`. Mesmos A e B do teste acima. 580 regras, todas com dados até o fechamento anterior à entrada: 106 simples (VOO: LENS, MM50, MM200, volatilidade, retorno de 20 e 60 dias, distância do topo de 52 semanas, Stoch; QQQ contra VOO; amplitude do pool; e indicadores da própria ação), 264 pares (E / OU) e 210 com persistência (só troca depois de 5, 10 ou 20 pregões). Base de comparação: 300 alternâncias aleatórias.
+- **As regras não são melhores que o acaso.** O desempenho em D não se repete em R (Spearman −0,29 nas simples, −0,44 nos pares). 8,3% das alternâncias aleatórias batem os dois fixos em D, em R e no período todo (~48 esperadas em 580); as regras conseguiram 11. No período todo, 26% das aleatórias passam de 951% (A fixo), contra 15–21% das regras.
+- **De onde vem a diferença entre A e B:** a diferença anual acompanha a diferença dos gaps (correlação 0,91 em 15 anos). Os dois setups têm o gap; o que muda é qual trade de gap cada carteira consegue pegar (caixa e posição ocupada pelo outro gatilho). SSI e 123 + Trap pesam pouco, e o mercado do ano explica pouco (|correlação| ≤ 0,28 com retorno, volatilidade, LENS e MM200 do VOO).
+- **Por trade (risco de 100 USD):** em D o SSI rendeu mal com o VOO abaixo da MM200 (t = −2,3) e depois de alta forte do pool em 60 dias (t = −3,1); em R os dois padrões se invertem (t = +0,7 e +1,6).
+- **Escolha anual pela regra que foi melhor nos 1, 2 ou 3 anos anteriores:** 904%, 855% e 752%, contra 926%, 870% e 861% do A fixo nos mesmos períodos.
+- Melhores casos que batem os fixos nos três períodos (dentro do esperado pelo acaso): vol. do VOO acima da mediana **e** VOO a menos de 3% do topo → B: D 532% (DD 35%), R 430% (41%), período todo 1.025% (35%); % do pool acima da MM50 acima da mediana, troca após 20 pregões → B: D 535% (30%), R 384% (53%), período todo 1.011% (34%).
+
 ## Dados
 `data/` e `results/` ficam fora do git: os dados são do TradingView e podem ser refeitos com `import_tv.py`.
