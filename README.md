@@ -81,7 +81,7 @@ Banca de 10.000 USD, risco de ~100 USD por trade: quantidade = ⌊100 ÷ (entrad
 Estratégia própria, sem relação com o setup Slow Stoch. Só compras, tudo no diário. Mesma banca, sizing e regra de meses D/R acima.
 
 - **Filtro** (padrão desde 06/12/2026, `CAMP_FILTRO=mm50_lens`): MM50 diária subindo (MM50 > MM50 de 4 pregões atrás) e o indicador LENS fora de BAIXA, os dois medidos no último candle fechado antes da entrada; sem leitura do LENS (menos de 300 velas) vale só a MM50. O preço não precisa estar acima da média. Precisa do pacote LENS (`LENS_PATH`) e do cache em `results/lens/`: depois de atualizar os dados, rode `python src/lens_estados.py` (o backtest para com erro se o cache estiver atrasado). Só a MM50, o padrão anterior: `CAMP_FILTRO=mm50`.
-- **Entrada**: ordem stop 1 tick acima do preço de gatilho (tick = 0,01, ou 0,05% do preço em preços muito baixos), no candle seguinte ao sinal.
+- **Entrada**: ordem stop 0,01 USD acima do preço de gatilho, sempre (desde 08/12/2026; antes 1 tick = 0,01, ou 0,05% do preço abaixo de 20 USD), no candle seguinte ao sinal.
 - **Gatilhos**:
   1. **123 de compra**: mínima do 2º candle abaixo das do 1º e do 3º; gatilho na máxima do 3º; stop na mínima do 2º.
   2. **Inside bar**: candle dentro do anterior; gatilho na máxima do inside; stop na mínima do candle-mãe.
@@ -89,7 +89,7 @@ Estratégia própria, sem relação com o setup Slow Stoch. Só compras, tudo no
   4. **Barra vermelha ignorada**: único candle vermelho depois de pelo menos 3 brancos; gatilho na máxima dele, que precisa estar acima da MME8; stop na mínima.
   5. **Sombra superior ignorada**: sombra superior ≥ 50% da amplitude do candle; gatilho na máxima, acima da MME8; stop na mínima.
   6. **Trap na MM50**: mínima toca ou fura a MM50 e o candle fecha acima dela (sombra inferior), vindo de fechamento acima; gatilho na máxima; stop na mínima.
-  7. **Gap de compra**: abertura abaixo da mínima anterior; compra quando o preço volta à mínima anterior + 1 tick no próprio candle do gap (o que abriu abaixo); stop 1% abaixo da entrada (padrão desde 06/12/2026; antes, mínima do candle que fechou o gap conhecida até a entrada, ou a abertura no candle de baixa, regra `atual`, que usa a cor do candle e olha o futuro). Testado e descartado em 11/11/2026: stop no último pivô de baixa abaixo da mínima do candle da entrada (ver Carteira).
+  7. **Gap de compra**: abertura abaixo da mínima anterior; compra quando o preço volta à mínima anterior + 0,01 USD no próprio candle do gap (o que abriu abaixo); stop 1% abaixo da entrada (padrão desde 06/12/2026; antes, mínima do candle que fechou o gap conhecida até a entrada, ou a abertura no candle de baixa, regra `atual`, que usa a cor do candle e olha o futuro). Testado e descartado em 11/11/2026: stop no último pivô de baixa abaixo da mínima do candle da entrada (ver Carteira).
   - **Preço do stop** (todos os gatilhos, desde 11/11/2026): sai no preço exato do stop; se o candle abre abaixo dele (pulou o preço), sai no fechamento desse candle (antes: na abertura). Vale também para o stop da saída por sinal. ~18% dos stops são pulados.
   - **Folga de Fibonacci no stop** (todos os gatilhos, padrão desde 12/11/2026; `CAMP_FIB=0.14`, `CAMP_FIB=0` desliga): em vez da mínima exata do candle de referência, o stop fica em mínima − 0,14 × (máxima − mínima) desse candle. Ex.: NVDA 29/07/2026, mínima 190,01 e máxima 197,07 → stop 189,02. O stop padrão do gap (entrada − 1%) não usa folga.
   - **Regras de stop do gap em teste** (`CAMP_GAP_STOP`, padrão `pct1` = entrada − 1% desde 06/12/2026; antes `atual`): `atr05` / `atr1` (entrada − 0,5 / 1 ATR14 do dia anterior), `pct1` (entrada − 1%), `min5` (menor mínima dos 5 pregões anteriores com a folga, se abaixo da abertura; senão abertura − 1%), `fases` (dia da entrada: abertura − 1 ATR; depois mínima do candle do gap com a folga), `fech` (dia da entrada: sai no fechamento se fechar abaixo da abertura; depois mínima do gap com a folga), `intra` (mínima real até a entrada em barras de 1h, com folga de 0,14 da faixa até a entrada; só desde jan/2023). A regra `atual` usa a cor do candle do gap, que só se conhece no fechamento: é a única que olha o futuro.
@@ -191,6 +191,7 @@ Estratégia própria, sem relação com o setup Slow Stoch. Só compras, tudo no
     Benchmark (`src/benchmark.py`): as 15 ações compradas e mantidas só nos meses D desse período, com peso igual, somam +222% (composto +708%); por ação, de +58% (WMT) a +434% (NVDA). Planilhas por banca: `results/campanhas_carteira{10,15,20}k_risco_15anos.xlsx`.
     O retorno cresce com o risco até o limite de 200 em todas as bancas, mas o DD cresce mais: o melhor retorno ÷ DD fica nos riscos 30–50. Todas as 20 melhores combinações de cada banca e risco têm gap; a `stoch95_8` é a saída em 70% delas.
   - **Stop do gap no pivô de baixa** (testado e descartado em 11/11/2026): mínima do último fundo de 3 candles abaixo da mínima do candle da entrada. O stop fica mais longe (risco médio do Gap sozinho ~40 → ~80 USD a 10k) e a vantagem do gap some: retorno mediano das combinações com gap 106% → 62% (10k risco 100), melhor setup +210% (10k), +197% (15k), +183% (20k). Nenhum dos 679 gaps ficou sem pivô nos 300 candles anteriores. Resultados em `results/stop_pivo/`.
+  - **Stop do gap no fundo de até 30 pregões** (`CAMP_GAP_STOP=fundo30`, testado e descartado em 08/12/2026; carteira 10k com pool de 5, desde 11/11/2011): mínima com a folga de 0,14 do fundo de 3 candles mais recente, já confirmado antes do gap, até 30 pregões atrás e com mínima pelo menos 1% abaixo da abertura do gap; sem fundo assim, entrada − 1%. 94% dos gaps têm esse fundo, e o stop fica a 4,0% da entrada na mediana (10,6% no percentil 90), contra 1%. A posição do gap fica uns 4 vezes menor e o ganho do gap some: o retorno piora em 98–100% das combinações com gap. Média dos 20 melhores com DD até 35% (D / R / período todo): `pct1` 702 / 479 / 913%; `fundo30` 518 / 239 / 495%. Setups do editor no período todo: 972 → 298%, 917 → 396%, 899 → 332%. Sem gap o resultado não muda, e o benchmark é o mesmo (mesmo pool).
 
 ### Configuração final da Campanhas (06/12/2026)
 
@@ -280,6 +281,48 @@ Leitura:
 | Benchmark do pool (soma dos meses) | +268% (antes +292%) | +199% (antes +211%) | +467% (antes +503%) |
 
 Inside + SSI + Trap MM50 + Gap, `stoch95_8`, risco 130, continua o melhor em D: +658% (DD 27%), R +328% (DD 56%), período todo +960% (DD 49%).
+
+**Teste da regra MM8 no pool (08/12/2026, `POOL_REGRA=mm8`; não adotada).**
+- **Entrada:** MM50 e MM8 (média simples de 8) subindo, MM8 acima da MM50 e LENS em ALTA (senão ALTA SUAVE). Dentro do mesmo LENS, vêm primeiro as que fecham acima da MM8, depois as que fecham acima da MM50. Entre elas, entra a de maior distância entre MM8 e MM50.
+- **Saída:** LENS em baixa, 5 fechamentos seguidos abaixo da MM50 e MM50 caindo.
+- O pool troca menos: 411 eventos, contra 591 da regra atual.
+
+Resultado em `results/campanhas_carteira10k_pool_mm8_x_mm50.xlsx`:
+
+| Melhor com DD até 28% (média dos 20 melhores) | D | R | Período todo |
+|---|---|---|---|
+| Regra atual (MM50) | +658% (605%) | +414% (385%) | +765% (740%) |
+| Regra MM8 | +637% (618%) | +259% (246%) | +684% (592%) |
+| Benchmark do pool, atual / MM8 | +268% / +331% | +199% / +121% | +467% / +451% |
+
+A regra MM8 melhora 68% dos setups em D, mas só 28% em R e 44% no período todo. Ela não se sustenta fora dos meses D.
+
+**Teste de saídas do pool por volatilidade (08/12/2026; nenhuma adotada).** A entrada no pool é a padrão nos dois testes. Resultado em `results/campanhas_carteira10k_pool_saidas_atr.xlsx`.
+- `POOL_REGRA=atr`, com K = 4:
+  - **Saída rápida:** fechamento abaixo do maior fechamento desde a entrada − 4 × ATR14 (ATR de hoje, ou `POOL_ATR=pico` para o ATR do dia do maior fechamento) e abaixo da MM30. Depois dela, a ação só volta ao pool depois de fechar acima da MM30.
+  - **Saída lenta:** LENS em baixa e 3 fechamentos abaixo de MM50 − 1 ATR.
+- `POOL_REGRA=atrpct`: com o ATR14 acima da mediana de 252 pregões, vale a saída padrão. Senão, LENS em baixa, 5 fechamentos abaixo da MM50 e MM50 caindo.
+
+| Média dos 20 melhores com DD até 35% (setups que melhoram contra a atual) | D | R | Período todo |
+|---|---|---|---|
+| Atual | 702% | 479% | 913% |
+| K = 4, ATR de hoje | 652% (63%) | 460% (67%) | 934% (70%) |
+| K = 4, ATR do pico | 628% (62%) | 334% (40%) | 822% (48%) |
+| Percentil do ATR > 50 | 773% (90%) | 360% (4%) | 854% (33%) |
+
+- **K = 4 com ATR de hoje** é a única regra que melhora a maioria dos setups em D e também em R. Mas os setups do editor pioram com ela, e o melhor com DD até 28% no período todo (+932%) vem de uma só família (Trap + Trap MM50 + Gap `stoch85_14`), com DD de 37% a 52% em R.
+- **O percentil do ATR** repete o padrão da regra MM8: muito bom em D e ruim em R. Na queda, o ATR já está acima da mediana em 92% das saídas, então a regra quase sempre cai na saída padrão.
+- **K = 3 e K = 5 com ATR de hoje** (`POOL_K`), testados em seguida:
+
+  | Média dos 20 melhores com DD até 35% (setups que melhoram contra a atual) | D | R | Período todo |
+  |---|---|---|---|
+  | K = 3 | 632% (51%) | 393% (73%) | 818% (62%) |
+  | K = 4 | 652% (63%) | 460% (67%) | 934% (70%) |
+  | K = 5 | 662% (82%) | 402% (36%) | 972% (64%) |
+
+  Nenhum K é melhor nos três períodos. K = 3 melhora 73% das combinações em R e só metade em D. K = 5 faz o contrário: 82% em D e 36% em R. Nos setups do editor, o retorno no período todo cai em 8 dos 9 casos, e o DD passa de 34–35% para 32–53%.
+
+**Entrada sempre 1 centavo acima do gatilho (08/12/2026; padrão a partir desta data).** Antes a entrada ficava 1 tick acima, e o tick era menor que 1 centavo abaixo de 20 USD (preços antigos ajustados por splits). Escolha do usuário, por realismo; o resultado quase não muda. Média dos 20 melhores com DD até 35% (D / R / período todo): antes 702 / 479 / 913%; agora 675 / 495 / 894%. Mediana das combinações em D: 207 → 205%. Setups do editor no período todo: SSI + Trap MM50 + Gap r100 972 → 995% (DD 35%); 123 + Trap + Trap MM50 + Gap r120 917 → 888% (DD 35%); Inside + Gap r90 899 → 895% (DD 34%). Varreduras em `results/campanhas_carteira_varredura_risco_15anos_pool5_cent{,_R,_ALL}.csv`.
 
 ## Dados
 `data/` e `results/` ficam fora do git: os dados são do TradingView e podem ser refeitos com `import_tv.py`.

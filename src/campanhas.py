@@ -6,7 +6,7 @@ Filtro (padrão desde 06/12/2026, CAMP_FILTRO=mm50_lens): MM50 diária subindo (
   Em estudo: mm20 (MM20 subindo), acima50 (fechamento acima da MM50), mm50ou20 (MM50 ou MM20 subindo), mm50ouacima
   (MM50 subindo, ou fechamento acima da MM50 com a MM20 subindo).
   Estados lidos dia a dia só com as velas até o dia (src/lens_estados.py, cache em results/lens/).
-Gatilhos (compra por ordem stop 1 tick acima do preço de gatilho; tick = min(0,01; 0,05% do preço)):
+Gatilhos (compra por ordem stop 0,01 USD acima do preço de gatilho, sempre, desde 08/12/2026; antes 1 tick = min(0,01; 0,05% do preço)):
   123     fundo de 3 candles (mínima do meio < vizinhas); gatilho máx. do 3º; stop mín. do 2º
   inside  candle dentro do anterior; gatilho máx. do inside; stop mín. do candle-mãe
   trap    candle perde o último fundo de 123 não violado (até 50 candles atrás); gatilho máx. dele no candle seguinte
@@ -14,7 +14,7 @@ Gatilhos (compra por ordem stop 1 tick acima do preço de gatilho; tick = min(0,
   bvi     barra vermelha ignorada: único candle vermelho depois de >= 3 brancos; gatilho máx. dele, acima da MME8; stop mín.
   ssi     sombra superior ignorada: sombra superior >= 50% da amplitude; gatilho máx., acima da MME8; stop mín.
   trapmm  trap na MM50: mínima toca/fura a MM50 e fecha acima, vindo de fechamento acima; gatilho máx.; stop mín.
-  gap     gap de baixa (abertura < mín. anterior); entrada quando volta à mín. anterior + 1 tick no próprio candle do gap;
+  gap     gap de baixa (abertura < mín. anterior); entrada quando volta à mín. anterior + 0,01 USD no próprio candle do gap;
           stop 1% abaixo da entrada (CAMP_GAP_STOP, abaixo)
 Saídas (cada teste roda com todas): topo (último topo diário acima da entrada, senão 2R), 2R, 3R,
   sinal (qualquer gatilho de venda espelhado formado depois da entrada), stoch (Slow Stoch 14/3 %K > 80 no fechamento).
@@ -29,6 +29,8 @@ Saídas (cada teste roda com todas): topo (último topo diário acima da entrada
   Stop do gap (CAMP_GAP_STOP): pct1 (padrão desde 06/12/2026: entrada - 1%, sem olhar o futuro), atual (o padrão anterior:
   candle de alta = mínima do dia com a folga; de baixa = abertura; usa a cor do candle, que só se sabe no fechamento),
   atr05 / atr1 (entrada - 0,5 / 1 ATR14 do dia anterior),
+  fundo30 (teste de 08/12/2026: mínima com a folga do fundo de 3 candles mais recente, já confirmado antes do gap, até 30
+  pregões atrás e com mínima <= abertura do gap - 1%; sem fundo assim, entrada - 1% como pct1),
   min5 (menor mínima dos 5 pregões anteriores com a folga, se abaixo da abertura; senão abertura - 1%), fases (no dia da
   entrada stop na abertura - 1 ATR; do dia seguinte em diante na mínima do candle do gap com a folga), fech (no dia da entrada
   sai no fechamento se fechar abaixo da abertura; depois, mínima do candle do gap com a folga; quantidade como em fases),
@@ -127,7 +129,7 @@ def signals(d, side):
     if side == 1: o, h, l, c, ema, sma = d['o'], d['h'], d['l'], d['c'], d['ema'], d['sma']
     else: o, h, l, c, ema, sma = -d['o'], -d['l'], -d['h'], -d['c'], -d['ema'], -d['sma']
     n = len(c); out = []
-    tk = lambda x: tick(abs(x))
+    tk = lambda x: 0.01   # entrada sempre 1 centavo acima do gatilho (desde 08/12/2026; antes tick(), menor abaixo de 20 USD)
     fb = lambda k: l[k] - FIB * (h[k] - l[k]) if side == 1 else l[k]   # stop com folga (compras)
     for s in range(3, n):
         nxt = [s + 1] if s + 1 < n else []
@@ -169,6 +171,10 @@ def gap_stop(d, e, px):
     if GAP_STOP == 'atr05': return px - 0.5 * atr[e - 1]
     if GAP_STOP == 'atr1': return px - atr[e - 1]
     if GAP_STOP == 'pct1': return px * 0.99
+    if GAP_STOP == 'fundo30':   # fundo de 3 candles mais recente, confirmado antes do gap, até 30 pregões, com mínima <= abertura - 1%
+        for k in range(e - 2, max(e - 31, 0), -1):
+            if l[k] < l[k - 1] and l[k] < l[k + 1] and l[k] <= 0.99 * o[e]: return fib_low(h, l, k)
+        return px * 0.99   # sem fundo assim: regra pct1
     if GAP_STOP == 'min5':
         k = e - 5 + int(np.argmin(l[e - 5:e]))
         return fib_low(h, l, k) if l[k] < o[e] else o[e] * 0.99

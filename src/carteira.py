@@ -69,6 +69,7 @@ def prep(args):
 
 _P = None
 def _init(P): global _P; _P = P
+PERDIDOS = []   # sinais perdidos por falta de caixa na última chamada de carteira(): (ativo, gatilho, data, entrada, stop, saída, qtd do sizing)
 
 def carteira(combo, ex, sz, P=None):
     """simula a carteira; devolve a lista de trades e contadores"""
@@ -79,6 +80,7 @@ def carteira(combo, ex, sz, P=None):
         ev += [(dates[x[0]], a, x) for x in L]
     ev.sort(key=lambda z: (z[0], z[1]))
     cash, opn, free, blocked, T = float(BANK), [], {}, set(), []
+    PERDIDOS.clear()
     red = skip = openend = fora = 0
     PM = pool_map(P) if POOL_N else None
     for day, a, (e, px, ik, s, st, xb, xp, qd) in ev:
@@ -87,7 +89,7 @@ def carteira(combo, ex, sz, P=None):
         while opn and opn[0][0] < day:
             _, v, pl = heapq.heappop(opn); cash += v + pl
         q = qd[sz]; mx = int(cash // px)
-        if mx < 1 or (NORED and q > mx): skip += 1; continue
+        if mx < 1 or (NORED and q > mx): skip += 1; PERDIDOS.append((P[a][0], C.KINDS[ik], day, px, st, xp, q)); continue
         r = q > mx; q = min(q, mx); red += r
         sym, dates = P[a][0], P[a][2]
         if xb is None:   # aberto no fim da série: prende o caixa, fora do resultado
