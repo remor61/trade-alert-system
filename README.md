@@ -354,5 +354,10 @@ Em D e em R ela fica acima dos dois setups fixos e com o menor DD. No período t
 - Benchmark (ações do pool compradas e mantidas nos mesmos meses, desde 03/01/2023, soma): D 112%, período todo 178%. Neste período curto, as 20 melhores ficam no nível do benchmark com o diário e abaixo dele com o 1h.
 - Ressalva: em ações pequenas (RDVT, PLMR, AMSC, EZPW, NTRA, HALO, IREN) a máxima/mínima das barras de 1h (só pregão regular) difere do diário em mais de 0,2% em 23–74% dos dias; quando o 1h não chega ao gatilho, o dia segue a convenção diária.
 
+**Sem gap (09/12/2026; comparação, não muda o padrão).** Mesma varredura atual (10k, pool de 5, desde 11/11/2011, entrada 0,01 USD acima do gatilho), só as combinações sem gap: as 20 melhores com DD até 35% em D são todas Inside + Trap (+ BVI / SSI / Trap MM50) com `stoch95_8`, risco 160–200.
+- Média das 20 (D / R / período todo): sem gap 496% (DD 30%) / 116% (DD 71%) / 543% (DD 54%); com gap 675% (DD 33%) / 326% (DD 63%) / 963% (DD 54%). Benchmark: 268% / 199% / 467%.
+- Desde 03/01/2023, com 1h no dia da entrada em todos os gatilhos (`CAMP_GAP=1h`): sem gap o 1h não muda nada (D 86,7% → 85,5%, DD 18%); com gap cai de 111,3% para 87,4% (DD 26%). Período todo: sem gap 84,4% → 84,9% (DD 31%); com gap 144,9% → 106,1% (DD 38%). Benchmark no período: D 112%, período todo 178%.
+- Leitura: sem gap o resultado não depende da ordem dos preços dentro do dia, mas em 15 anos rende bem menos e vai muito mal nos meses R. Com o gap corrigido pelo 1h, em D ele empata com o sem gap e tem DD maior; no período todo ainda soma ~20 pontos.
+
 ## Dados
 `data/` e `results/` ficam fora do git: os dados são do TradingView e podem ser refeitos com `import_tv.py`.
