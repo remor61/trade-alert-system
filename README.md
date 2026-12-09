@@ -324,5 +324,16 @@ A regra MM8 melhora 68% dos setups em D, mas só 28% em R e 44% no período todo
 
 **Entrada sempre 1 centavo acima do gatilho (08/12/2026; padrão a partir desta data).** Antes a entrada ficava 1 tick acima, e o tick era menor que 1 centavo abaixo de 20 USD (preços antigos ajustados por splits). Escolha do usuário, por realismo; o resultado quase não muda. Média dos 20 melhores com DD até 35% (D / R / período todo): antes 702 / 479 / 913%; agora 675 / 495 / 894%. Mediana das combinações em D: 207 → 205%. Setups do editor no período todo: SSI + Trap MM50 + Gap r100 972 → 995% (DD 35%); 123 + Trap + Trap MM50 + Gap r120 917 → 888% (DD 35%); Inside + Gap r90 899 → 895% (DD 34%). Varreduras em `results/campanhas_carteira_varredura_risco_15anos_pool5_cent{,_R,_ALL}.csv`.
 
+**Troca de setup por regime de mercado (08/12/2026; teste, não adotado).** `src/regime_setup.py`, planilha `results/campanhas_regime_setup.xlsx`. Dois setups: A = SSI + Gap r110 e B = 123 + Trap + Gap r120, os dois com saída `stoch95_14`. A cada entrada, o regime no fechamento anterior decide qual setup vale; os trades abertos seguem até a saída. Testadas 8 regras em D (4 regimes × 2 sentidos): LENS do VOO em ALTA, VOO acima da MM50 subindo, % do pool com LENS em alta acima da mediana de 1 ano, e ATR14% do VOO acima da mediana de 1 ano. A melhor em D foi **volatilidade alta → B, baixa → A**:
+
+| Retorno (DD) | D | R | Período todo |
+|---|---|---|---|
+| Fixo A: SSI + Gap r110 | 456% (35%) | 367% (58%) | 951% (35%) |
+| Fixo B: 123 + Trap + Gap r120 | 519% (30%) | 285% (51%) | 910% (35%) |
+| Volatilidade alta → B, baixa → A | **581% (27%)** | **376% (43%)** | 912% (35%) |
+| Benchmark (pool comprado e segurado, soma) | 268% | 199% | 467% |
+
+Em D e em R ela fica acima dos dois setups fixos e com o menor DD. No período todo fica entre os dois (as simulações não se somam: o caixa e as posições abertas mudam de um período para outro). A vantagem é pequena e a regra foi escolhida entre 8; o ganho mais claro é no DD de R.
+
 ## Dados
 `data/` e `results/` ficam fora do git: os dados são do TradingView e podem ser refeitos com `import_tv.py`.
