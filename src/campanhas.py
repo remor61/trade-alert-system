@@ -116,6 +116,12 @@ def prep(df):
     if INTRA and os.path.exists(f):
         H = pd.read_csv(f); H['date'] = pd.to_datetime(H.t, unit='s').dt.date
         d['h1'] = {k: g[['o', 'h', 'l', 'c']].values.astype(float) for k, g in H.groupby('date')}
+        if INTRA_ORDEM:   # IBKR ajusta por cisões (ex.: IBM/Kyndryl) e o TV não: põe o 5 min na escala do diário do TV
+            ix = {k: i for i, k in enumerate(d['date'])}
+            for k, B in d['h1'].items():
+                if k in ix:
+                    r = np.median([d['h'][ix[k]] / B[:, 1].max(), d['l'][ix[k]] / B[:, 2].min()])
+                    if abs(r - 1) > 0.002: d['h1'][k] = B * r
     return d
 
 def entry_1h(B, trig):
