@@ -59,11 +59,14 @@ for sym in a.syms:
     old = pd.read_csv(out) if os.path.exists(out) else pd.DataFrame(columns=['t', 'o', 'h', 'l', 'c', 'v'])
     feitos = set(pd.to_datetime(old.t, unit='s').dt.to_period('M').astype(str)) if len(old) else set()
     c = contrato(sym); partes = [old]; t0 = time.time()
-    for m, fim in fins(a.desde):
+    dtv = os.path.join(DATA_ROOT, sym.replace('.', '_'), 'd.csv')   # começa no 1º pregão do diário do TV: antes da estreia
+    ini = pd.Period(a.desde, 'M')                                    # a IBKR não responde (cada mês vazio custa ~6 min de timeout)
+    if os.path.exists(dtv): ini = max(ini, pd.Period(pd.to_datetime(pd.read_csv(dtv, nrows=1).t.iloc[0], unit='s'), 'M'))
+    for m, fim in fins(str(ini)):
         if str(m) in feitos and m < pd.Period(dt.date.today(), 'M') - 1: continue
         partes.append(mes(c, fim))
         d = pd.concat(partes).drop_duplicates('t', keep='last').sort_values('t')
-        d.to_csv(out, index=False)   # grava a cada mês: dá para interromper e retomar
+        d.to_csv(out + '.tmp', index=False); os.replace(out + '.tmp', out)   # grava a cada mês (atômico): dá para interromper e retomar
     d = pd.concat(partes).drop_duplicates('t', keep='last').sort_values('t')
     print(f'{sym:6s} {len(d):7d} barras  {pd.to_datetime(d.t.iloc[0], unit="s").date()} → {pd.to_datetime(d.t.iloc[-1], unit="s").date()}  ({time.time() - t0:.0f} s)', flush=True)
 ib.disconnect()
