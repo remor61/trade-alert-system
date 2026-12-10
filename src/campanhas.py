@@ -60,7 +60,8 @@ GAP_PIOR = os.environ.get('CAMP_GAP') == 'pior'
 # CAMP_GAP=1h ou 15m: resolve o dia da entrada com barras intradiárias (data/<TICKER>/h1.csv ou m15.csv), em todos os
 # gatilhos: barra da entrada, mínima conhecida até ela (stop do gap) e stop/alvo no resto do dia. Dias sem dado intradiário
 # seguem a convenção diária. Sufixo _pior (1h_pior, 15m_pior): dentro da barra da entrada a mínima vem sempre depois dela.
-_MODE = os.environ.get('CAMP_GAP', '')
+_MODE = os.environ.get('CAMP_GAP', '5m_gap')   # padrão desde 10/12/2026 (antes o diário; CAMP_GAP=diario volta a ele)
+if _MODE == 'diario': _MODE = ''
 INTRA = {'1h': 'h1.csv', '15m': 'm15.csv', '1h_gap': 'h1.csv', '5m_gap': 'm5_ibkr.csv'}.get(_MODE.replace('_pior', ''))
 INTRA_SO_GAP = _MODE in ('1h_gap', '5m_gap')   # check de 09/12/2026: intradiário só no dia da entrada do gap; os outros gatilhos seguem o diário
 # 5m_gap (09/12/2026): barras de 5 min da IBKR (src/import_ibkr.py, só pregão regular) dão só a ORDEM dos preços no dia da
