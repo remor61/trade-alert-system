@@ -365,5 +365,11 @@ Em D e em R ela fica acima dos dois setups fixos e com o menor DD. No período t
 - Por trade de gap com 5 min (sem repetir), risco de 100 USD: D 129 → 74 USD, R 110 → 59, período todo 141 → 91. Stops no próprio dia da entrada: D 1.578 → 2.565 (soma das 20). A convenção diária (candle de alta: mínima antes da máxima) esconde as quedas depois da entrada nos gaps que abrem abaixo do gatilho.
 - Comparação: sem gap (seção acima) 496% / 116% / 543%; benchmark 268% / 199% / 467%. Com o 5 min, o gap ainda soma em D (481 contra 496 sem gap: empata, com DD maior) e em R (195 contra 116), e fica acima do benchmark em D e no período todo, mas abaixo dele em R.
 
+**Varredura completa com o gap em 5 min (10/12/2026).** `python src/varredura_risco.py --desde 2011-11-11 --nome 15anos_pool5_5m --bancas 10000` (e `_R`, `_ALL` com `MONTHS=R` / `ALL`): 127 combinações x 14 saídas x 18 riscos, banca 10k, pool de 5, filtro MM50 + LENS, stop do gap −1%, entrada 1 centavo acima. Arquivos `results/campanhas_carteira{_varredura_risco_15anos_pool5_5m,10k_risco_15anos_pool5_5m}{,_R,_ALL}`.
+- 20 melhores em D com DD até 35% (D / R / período todo): **500% (DD 31%) / 140% (DD 71%) / 594% (DD 53%)**; antes, com o gap no diário, 675 / 326 / 963%. Benchmark do pool nos mesmos meses (soma): 266% / 199% / 465%.
+- O topo de D agora é quase todo **sem gap**: Inside + Trap + BVI (+ SSI / Trap MM50) com `stoch95_8`, risco 160–200 (até 558% em D), mas em R ficam em 78–135% com DD de 56–87%, abaixo do benchmark. As únicas com gap entre as 20 são Inside + Trap MM50 + Gap `stoch95_8` risco 150–190: 472–493% em D, 206–232% em R, 748–790% no período todo (DD 30–34% em D, 68–79% em R).
+- Mediana de todas as combinações (D / R / período todo): 160 / 99 / 256% (antes 205 / 136 / 327%). Em D, mediana com gap 191% (antes 354%), sem gap 135% (igual).
+- Setups do editor (D / R / período todo, DD em D): SSI + Trap MM50 + Gap r100 322 / 223 / 616% (29%), antes 571 / 385 / 943%; 123 + Trap + Trap MM50 + Gap r120 226 / 262 / 573% (33%), antes 486 / 282 / 836%; Inside + Gap r90 351 / 281 / 658% (31%), antes 415 / 436 / 895%.
+
 ## Dados
 `data/` e `results/` ficam fora do git: os dados são do TradingView e podem ser refeitos com `import_tv.py`.
