@@ -369,7 +369,17 @@ Em D e em R ela fica acima dos dois setups fixos e com o menor DD. No período t
 - 20 melhores em D com DD até 35% (D / R / período todo): **500% (DD 31%) / 140% (DD 71%) / 594% (DD 53%)**; antes, com o gap no diário, 675 / 326 / 963%. Benchmark do pool nos mesmos meses (soma): 266% / 199% / 465%.
 - O topo de D agora é quase todo **sem gap**: Inside + Trap + BVI (+ SSI / Trap MM50) com `stoch95_8`, risco 160–200 (até 558% em D), mas em R ficam em 78–135% com DD de 56–87%, abaixo do benchmark. As únicas com gap entre as 20 são Inside + Trap MM50 + Gap `stoch95_8` risco 150–190: 472–493% em D, 206–232% em R, 748–790% no período todo (DD 30–34% em D, 68–79% em R).
 - Mediana de todas as combinações (D / R / período todo): 160 / 99 / 256% (antes 205 / 136 / 327%). Em D, mediana com gap 191% (antes 354%), sem gap 135% (igual).
-- Setups do editor (D / R / período todo, DD em D): SSI + Trap MM50 + Gap r100 322 / 223 / 616% (29%), antes 571 / 385 / 943%; 123 + Trap + Trap MM50 + Gap r120 226 / 262 / 573% (33%), antes 486 / 282 / 836%; Inside + Gap r90 351 / 281 / 658% (31%), antes 415 / 436 / 895%.
+- Setups do editor até 10/12/2026 (D / R / período todo, DD em D): SSI + Trap MM50 + Gap r100 `stoch95_14` 349 / 319 / 676% (32%), antes 511 / 400 / 995%; 123 + Trap + Trap MM50 + Gap r120 `stoch95_14` 328 / 234 / 574% (44%), antes 523 / 315 / 888%; Inside + Gap r90 `stoch95_8` 351 / 281 / 658% (31%), antes 415 / 436 / 895%.
+
+**Setups do editor desde 11/12/2026** (escolhidos só com D: os melhores com DD até 28%, um por combinação de gatilhos, e o melhor com gap; R e período todo só para conferência), todos `stoch95_8`:
+
+| Setup | Risco | D | R | Período todo |
+|---|---|---|---|---|
+| Inside + Trap + SSI | 200 | +488% (27%) | +131% (83%) | +549% (62%) |
+| Inside + Trap + BVI + Trap MM50 | 180 | +472% (28%) | +126% (72%) | +517% (52%) |
+| Inside + Trap MM50 + Gap | 110 | +417% (28%) | +230% (58%) | +720% (43%) |
+
+Benchmark do pool (soma dos meses): D 266%, R 199%, período todo 465%. Ressalvas: risco 200 é o teto da varredura (o melhor pode estar acima); os dois sem gap ficam abaixo do benchmark e com DD de 72–83% em R.
 
 ## Dados
 `data/` e `results/` ficam fora do git: os dados são do TradingView e podem ser refeitos com `import_tv.py`.
