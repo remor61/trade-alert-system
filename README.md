@@ -371,15 +371,16 @@ Em D e em R ela fica acima dos dois setups fixos e com o menor DD. No período t
 - Mediana de todas as combinações (D / R / período todo): 160 / 99 / 256% (antes 205 / 136 / 327%). Em D, mediana com gap 191% (antes 354%), sem gap 135% (igual).
 - Setups do editor até 10/12/2026 (D / R / período todo, DD em D): SSI + Trap MM50 + Gap r100 `stoch95_14` 349 / 319 / 676% (32%), antes 511 / 400 / 995%; 123 + Trap + Trap MM50 + Gap r120 `stoch95_14` 328 / 234 / 574% (44%), antes 523 / 315 / 888%; Inside + Gap r90 `stoch95_8` 351 / 281 / 658% (31%), antes 415 / 436 / 895%.
 
-**Setups do editor desde 11/12/2026** (escolhidos só com D: os melhores com DD até 28%, um por combinação de gatilhos, e o melhor com gap; R e período todo só para conferência), todos `stoch95_8`:
+**Setups do editor desde 11/12/2026** (escolhidos pelo usuário; gap pelo 5 min):
 
-| Setup | Risco | D | R | Período todo |
-|---|---|---|---|---|
-| Inside + Trap + SSI | 200 | +488% (27%) | +131% (83%) | +549% (62%) |
-| Inside + Trap + BVI + Trap MM50 | 180 | +472% (28%) | +126% (72%) | +517% (52%) |
-| Inside + Trap MM50 + Gap | 110 | +417% (28%) | +230% (58%) | +720% (43%) |
+| Setup | Saída | Risco | D | R | Período todo |
+|---|---|---|---|---|---|
+| BVI + SSI + Trap MM50 + Gap | `stoch95_14` | 100 | +322% (29%) | +319% (58%) | +691% (35%) |
+| Inside + Gap | `stoch95_8` | 80 | +312% (28%) | +263% (47%) | +590% (34%) |
+| SSI + Trap MM50 + Gap | `stoch95_14` | 80 | +293% (25%) | +257% (46%) | +549% (30%) |
+| 123 + Inside + SSI + Trap MM50 + Gap | `sinal` | 190 | +287% (26%) | +200% (37%) | +564% (33%) |
 
-Benchmark do pool (soma dos meses): D 266%, R 199%, período todo 465%. Ressalvas: risco 200 é o teto da varredura (o melhor pode estar acima); os dois sem gap ficam abaixo do benchmark e com DD de 72–83% em R.
+Benchmark do pool (soma dos meses): D 266%, R 199%, período todo 465%.
 
 ## Dados
 `data/` e `results/` ficam fora do git: os dados são do TradingView e podem ser refeitos com `import_tv.py`.
