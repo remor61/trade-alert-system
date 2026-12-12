@@ -52,7 +52,11 @@ from sizing import shares
 KINDS = ['123', 'inside', 'trap', 'bvi', 'ssi', 'trapmm', 'gap']
 EXITS = ['topo', '2R', '3R', 'sinal', 'stoch', 'stoch_8', 'stoch85_14', 'stoch85_8', 'stoch90_14', 'stoch90_8',
          'stoch95_14', 'stoch95_8', 'stochcx_14', 'stochcx_8']
-NWHITE, SHADOW, TRAPLB, GAPWAIT, MAXBARS = 3, 0.5, 50, 1, 260   # GAPWAIT = 1: o gap fecha no candle que abriu abaixo
+NWHITE, SHADOW, TRAPLB, GAPWAIT = 3, 0.5, 50, 1   # GAPWAIT = 1: o gap fecha no candle que abriu abaixo
+MAXBARS = int(os.environ.get('CAMP_MAXBARS', 260)) or 10**9   # saída por tempo; CAMP_MAXBARS=0 tira o limite (teste de 12/12/2026)
+# CAMP_STOCH_TAKE=1 (teste de 12/12/2026): nas saídas stoch*, quando a condição fecha, em vez de sair no fechamento o take
+# passa a ser a mínima desse candle; a cada fechamento sem tocar, sobe para a mínima do dia. Abertura abaixo do take: sai
+# na abertura; mínima toca o take: sai no take. O stop original segue valendo.
 BANK = 10_000
 # CAMP_GAP=pior: limite pessimista do gap (a mínima do dia sempre veio depois da entrada: stop na abertura,
 # acionado no mesmo dia se a mínima ficou abaixo dela). O dado diário não diz a ordem intradiária.
@@ -69,6 +73,7 @@ INTRA_SO_GAP = _MODE in ('1h_gap', '5m_gap')   # check de 09/12/2026: intradiár
 # só acontece se a mínima do diário chega ao stop E alguma barra de 5 min depois da entrada chega a ele.
 INTRA_ORDEM = _MODE == '5m_gap'
 INTRA_PIOR = _MODE.endswith('_pior') and INTRA is not None
+STOCH_TAKE = os.environ.get('CAMP_STOCH_TAKE', '') not in ('', '0')
 FIB = float(os.environ.get('CAMP_FIB', '0.14'))   # folga do stop: mínima - FIB x amplitude do candle de referência
 GAP_STOP = os.environ.get('CAMP_GAP_STOP', 'pct1')   # padrão desde 06/12/2026 (antes 'atual')
 FILTRO = os.environ.get('CAMP_FILTRO', 'mm50_lens')   # padrão desde 06/12/2026 (antes 'mm50')
@@ -308,8 +313,13 @@ def sim_after(d, e, st, tg, exit_kind, sells_by_bar):
     kk = d['k8'] if exit_kind.endswith('_8') or exit_kind == 's95pivo' else d['k']
     armed = bool(kk[e - 1] >= 80 or kk[e] >= 80)
     trail = exit_kind == 'pivo'   # pivo: stop sobe para cada fundo de 123 confirmado depois da entrada
+    take = None   # CAMP_STOCH_TAKE: take na mínima do candle depois que a condição do stoch fecha
     for j in range(e + 1, n):
         if j - e > MAXBARS: return j - 1, c[j - 1], 'tempo'
+        if take is not None:   # take acima do stop (o dia que armou não tocou o stop): vale antes dele
+            if o[j] <= take: return j, o[j], 'take'
+            if l[j] <= take: return j, take, 'take'
+            take = l[j]; continue
         if exit_kind in ('pivo', 's95pivo') and j - 2 >= e and l[j - 2] < l[j - 3] and l[j - 2] < l[j - 1] and trail:
             st = max(st, fib_low(h, l, j - 2))
         down = st
@@ -329,6 +339,7 @@ def sim_after(d, e, st, tg, exit_kind, sells_by_bar):
                     trail = True
                     for b in range(j - 1, e - 1, -1):
                         if l[b] < l[b - 1] and l[b] < l[b + 1]: st = max(st, fib_low(h, l, b)); break
+            elif out and STOCH_TAKE: take = l[j]
             elif out: return j, c[j], 'stoch'
     return None
 

@@ -425,5 +425,25 @@ Pool de 5 entre as 34 ações, banca 10k (retorno, DD):
 
 Benchmark do pool (soma dos meses): D 263%, R 241%, período todo 504%.
 
+### Saídas stoch com take na mínima (12/12/2026; teste, o padrão não mudou)
+
+`CAMP_STOCH_TAKE=1`: nas saídas `stoch*`, quando a condição fecha, o trade não sai no fechamento: o take passa a ser a mínima desse candle e, a cada fechamento sem tocar, sobe para a mínima do dia. Abertura abaixo do take: sai na abertura; mínima toca o take: sai no take. O stop original segue valendo. Ex.: MA, gap de 18/08/2017, %K 8/3 em 96,5 em 12/01/2018: o take sobe de 160,25 a 166,65 e sai em 24/01 a 166,65 (antes, 162,33 em 12/01). `CAMP_MAXBARS=0` tira o limite de 260 pregões. Pool de 5 entre 34 ações, banca 10k (`results/campanhas_carteira10k_risco_15anos_pool5_5m_sem4_take{,_semlimite}{,_R,_ALL}.xlsx`):
+
+| Saídas stoch (mediana das combinações) | D | R | Período todo |
+|---|---|---|---|
+| Atual | 199% (DD 31%) | 125% (DD 39%) | 320% (DD 45%) |
+| Take na mínima, limite de 260 | 218% (DD 31%) | 98% (DD 42%) | 310% (DD 47%) |
+| Combinações que melhoram (com limite) | 65% | 21% | 33% |
+
+| Setup do editor (retorno, DD) | Atual | Take, limite de 260 | Take, sem limite |
+|---|---|---|---|
+| SSI + Trap MM50 + Gap, `stoch95_14`, 90: D / R | 483% (34%) / 329% (58%) | 500% (35%) / 271% (58%) | 488% (46%) / 271% (58%) |
+| Inside + Trap MM50 + Gap, `stoch95_8`, 80: D / R | 499% (28%) / 310% (46%) | 546% (26%) / 215% (41%) | 514% (38%) / 215% (41%) |
+| Gap, `stoch95_8`, 80: D / R | 276% (29%) / 350% (47%) | 348% (31%) / 318% (46%) | 319% (38%) / 318% (46%) |
+
+- Em D o take ajuda: 20 melhores com DD até 35% vão de 602% para 678%. Em R piora (mediana das saídas stoch 125% → 98%), e no período todo fica igual.
+- `stoch90_*` piora já em D (226 → 216% e 259 → 251%).
+- Sem o limite de 260, D piora e o DD sobe (26–35% → 38–46% nos setups do editor). Os trades que chegam aos 260 pregões entraram com o %K já acima de 70 (precisam de 95) e o %K 8/3 não chega a 95 em um ano (ex.: MU, gap de 19/11/2020: com limite +2.936 USD, sem limite −237 USD em 06/2022). O limite funciona como uma saída de lucro nesses casos.
+
 ## Dados
 `data/` e `results/` ficam fora do git: os dados são do TradingView e podem ser refeitos com `import_tv.py`.
