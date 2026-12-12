@@ -26,9 +26,10 @@ here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, here)
 from config import DATA_ROOT, RESULTS
 from lens_estados import carrega
 
-# lista US Stocks do TradingView (07/12/2026), sem VOO, QQQ e FIW
-SYMS = ('AMZN AVGO MSFT MNST DELL KO CAT NVDA GOOGL AMSC AAPL MU PLTR GE IREN EZPW MSTR LLY MA META TMUS WMT COST IBM '
-        'IBKR JPM BRK.B AFRM HALO ZS NFLX PM NTRA PLMR RDVT V ISRG NET')
+# lista US Stocks do TradingView (07/12/2026), sem VOO, QQQ e FIW; sem RDVT, KO, PM e DELL desde 12/12/2026
+# (perdem na maioria dos setups; escolha do usuário, DELL olhando os meses R)
+SYMS = ('AMZN AVGO MSFT MNST CAT NVDA GOOGL AMSC AAPL MU PLTR GE IREN EZPW MSTR LLY MA META TMUS WMT COST IBM '
+        'IBKR JPM BRK.B AFRM HALO ZS NFLX NTRA PLMR V ISRG NET')
 N = int(os.environ.get('POOL_N', 5))
 SEMANAS = int(os.environ.get('POOL_SEMANAS', 4))
 REGRA = os.environ.get('POOL_REGRA', 'mm50')   # mm50 (padrão), mm8 ou atr

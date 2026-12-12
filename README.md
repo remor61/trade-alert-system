@@ -26,7 +26,7 @@ Backtest e monitoramento do setup de compra em sobrevenda do **Slow Stochastic 8
 | `src/varredura_risco.py` | Varredura do risco por trade (30–200 USD) na carteira com redução, bancas de 10k, 15k e 20k: CSV de tudo e uma planilha por banca (`results/campanhas_carteira<banca>k_risco_<nome>.xlsx`), com benchmark (`python src/varredura_risco.py --desde 2011-11-11 --nome 15anos`). |
 | `src/benchmark.py` | Benchmark de todo teste: quanto cada ação rendeu, comprada e mantida, só nos meses do teste (soma dos retornos mensais e composto), por ação e todas com peso igual. |
 | `src/lens_estados.py` | Estado do indicador LENS (pacote externo em `LENS_PATH`, padrão `~/Downloads/LENS`, fora do git) em cada pregão, lendo só as 300 velas até o dia; cache em `results/lens/`. Usado pelo filtro padrão (`mm50_lens`) e por `CAMP_FILTRO=lens`. |
-| `src/pool.py` | Pool de 5 ações ativas entre as 38 da lista US Stocks (sem VOO, QQQ e FIW): sai com LENS em baixa e 3 fechamentos abaixo da MM50; entra a de maior alta da MM50 em 4 semanas com MM50 subindo, preço acima e LENS em ALTA (senão ALTA SUAVE). Padrão de `carteira.py` e `varredura_risco.py` desde 07/12/2026 (`CARTEIRA_POOL=0` desliga); PLTR e MSTR só podem entrar a partir de 01/03/2026 (`POOL_LIBERA`); `python src/pool.py` grava `results/pool_5.csv`. |
+| `src/pool.py` | Pool de 5 ações ativas entre as 34 da lista US Stocks (sem VOO, QQQ e FIW; sem RDVT, KO, PM e DELL desde 12/12/2026): sai com LENS em baixa e 3 fechamentos abaixo da MM50; entra a de maior alta da MM50 em 4 semanas com MM50 subindo, preço acima e LENS em ALTA (senão ALTA SUAVE). Padrão de `carteira.py` e `varredura_risco.py` desde 07/12/2026 (`CARTEIRA_POOL=0` desliga); PLTR e MSTR só podem entrar a partir de 01/03/2026 (`POOL_LIBERA`); `python src/pool.py` grava `results/pool_5.csv`. |
 | `src/planilha.py` | Formatação das planilhas para o Google Sheets: colunas com "%" viram porcentagem de verdade, USD com milhar. |
 | `tradingview/campanhas.pine` | Indicador do TradingView com os 7 gatilhos da Campanhas: candles coloridos por gatilho (mesma paleta do gráfico; o 123 pinta os 3 candles; o gap só quando fecha; label com todos os sinais quando o candle tem mais de um), compras executadas e, opcional, sinais de venda. |
 | `watchlist.txt` | Ativos da watchlist "US Stocks" do TradingView. |
@@ -381,6 +381,37 @@ Em D e em R ela fica acima dos dois setups fixos e com o menor DD. No período t
 | 123 + Inside + SSI + Trap MM50 + Gap | `sinal` | 190 | +287% (26%) | +200% (37%) | +564% (33%) |
 
 Benchmark do pool (soma dos meses): D 266%, R 199%, período todo 465%.
+
+### Sem RDVT, KO, PM e DELL (12/12/2026; padrão a partir desta data)
+
+O P&L por ação nas 1.778 combinações (127 gatilhos × 14 saídas, risco de 100 USD) mostra ações que perdem na maioria dos setups:
+
+| Ação | Setups negativos, % (D / R / período todo) | Negativa nos 4 setups do editor em |
+|---|---|---|
+| RDVT | 81 / 95 / 96 | D, R e período todo |
+| KO | 91 / 93 / 96 | D, R e período todo |
+| PM | 77 / 63 / 69 | D |
+| DELL | 9 / 81 / 38 | R |
+
+O usuário mandou tirar as quatro do pool, que fica com 34 ações (`src/pool.py`). DELL foi escolhida olhando os meses R, e as outras três também perdem em R; por isso o R abaixo não é validação limpa. Além disso, as quatro saíram porque perderam nestes mesmos backtests, e o ganho tende a ser menor daqui para frente. Varredura completa em `results/campanhas_carteira10k_risco_15anos_pool5_5m_sem4{,_R,_ALL}.xlsx`.
+
+| | D | R | Período todo |
+|---|---|---|---|
+| Mediana de todas as combinações, 38 → 34 ações | 159% → 175% | 98% → 124% | 256% → 289% |
+| Combinações que melhoram | 77% | 83% | 84% |
+| 20 melhores em D com DD até 35% | 500% (DD 30%) → 602% (DD 33%) | 140% (DD 71%) → 326% (DD 51%) | 594% (DD 53%) → 849% (DD 54%) |
+| Benchmark do pool (soma dos meses) | 266% → 263% | 199% → 241% | 465% → 504% |
+
+Os setups do editor, com 34 ações (retorno, DD):
+
+| Setup | Saída | Risco | D | R | Período todo |
+|---|---|---|---|---|---|
+| BVI + SSI + Trap MM50 + Gap | `stoch95_14` | 100 | +510% (34%) | +382% (65%) | +929% (40%) |
+| Inside + Gap | `stoch95_8` | 80 | +446% (33%) | +328% (47%) | +786% (40%) |
+| SSI + Trap MM50 + Gap | `stoch95_14` | 80 | +433% (31%) | +314% (51%) | +751% (28%) |
+| 123 + Inside + SSI + Trap MM50 + Gap | `sinal` | 190 | +322% (23%) | +234% (41%) | +628% (31%) |
+
+Em D, o benchmark do pool quase não muda: o ganho vem de cortar os trades perdedores dessas ações, não de um pool melhor. O DD sobe um pouco nos três primeiros setups. O melhor em D passa a ser Inside + Trap MM50 + Gap, `stoch95_8`, risco 140: 646% em D (DD 34%), 309% em R (DD 64%) e 1034% no período todo.
 
 ## Dados
 `data/` e `results/` ficam fora do git: os dados são do TradingView e podem ser refeitos com `import_tv.py`.

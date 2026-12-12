@@ -4,7 +4,7 @@ preço no dia da entrada; o OHLC do diário continua o do TradingView (data/<TIC
 Grava data/<TICKER>/m5_ibkr.csv (t em segundos UTC, o, h, l, c, v), mês a mês, e retoma de onde parou.
 Precisa do TWS ou do IB Gateway aberto e logado, com a API ligada (Configure > API > Settings: Enable ActiveX and Socket
 Clients; marque Read-Only API) e da biblioteca ib_async (pip install ib_async).
-uso: python src/import_ibkr.py [--porta 4001] [--desde 2011-10] [--teste] [TICKER ...]   (padrão: as 38 ações do pool)
+uso: python src/import_ibkr.py [--porta 4001] [--desde 2011-10] [--teste] [TICKER ...]   (padrão: as 34 ações do pool)
      --teste: só baixa 1 mês de AAPL em 3 épocas e mostra até onde vai o histórico"""
 import os, sys, time, argparse, datetime as dt, pandas as pd
 from config import DATA_ROOT
