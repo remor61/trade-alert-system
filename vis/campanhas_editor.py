@@ -18,9 +18,9 @@ from split import is_dev
 from lens_estados import carrega as lens_carrega
 
 # carteira 10k com redução e pool de 5 ações entre as 34 da lista US Stocks (sem RDVT, KO, PM e DELL desde 12/12/2026), filtro MM50 + LENS fora de baixa, gap pelo 5 min
-# (11/12/2026: setups escolhidos pelo usuário)
-CART = ('carteira10k-r100:bvi+ssi+trapmm+gap:stoch95_14,carteira10k-r80:inside+gap:stoch95_8,'
-        'carteira10k-r80:ssi+trapmm+gap:stoch95_14,carteira10k-r190:123+inside+ssi+trapmm+gap:sinal')
+# (12/12/2026: setups escolhidos pelo usuário)
+CART = ('carteira10k-r90:ssi+trapmm+gap:stoch95_14,carteira10k-r80:inside+trapmm+gap:stoch95_8,'
+        'carteira10k-r80:gap:stoch95_8')
 os.environ.setdefault('CARTEIRA_POOL', '5')
 import pool as PL
 SYMS = PL.SYMS

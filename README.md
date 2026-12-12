@@ -413,5 +413,17 @@ Os setups do editor, com 34 ações (retorno, DD):
 
 Em D, o benchmark do pool quase não muda: o ganho vem de cortar os trades perdedores dessas ações, não de um pool melhor. O DD sobe um pouco nos três primeiros setups. O melhor em D passa a ser Inside + Trap MM50 + Gap, `stoch95_8`, risco 140: 646% em D (DD 34%), 309% em R (DD 64%) e 1034% no período todo.
 
+### Setups do editor desde 12/12/2026 (escolhidos pelo usuário)
+
+Pool de 5 entre as 34 ações, banca 10k (retorno, DD):
+
+| Setup | Saída | Risco | D | R | Período todo |
+|---|---|---|---|---|---|
+| SSI + Trap MM50 + Gap | `stoch95_14` | 90 | +483% (34%) | +329% (58%) | +825% (32%) |
+| Inside + Trap MM50 + Gap | `stoch95_8` | 80 | +499% (28%) | +310% (46%) | +808% (35%) |
+| Gap | `stoch95_8` | 80 | +276% (29%) | +350% (47%) | +714% (34%) |
+
+Benchmark do pool (soma dos meses): D 263%, R 241%, período todo 504%.
+
 ## Dados
 `data/` e `results/` ficam fora do git: os dados são do TradingView e podem ser refeitos com `import_tv.py`.
