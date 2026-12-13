@@ -1,6 +1,8 @@
 """Monta data/<TICKER>/d.csv e w.csv (e h1.csv / m15.csv, se houver respostas de 1h / 15m) a partir de respostas do TradingView (ferramenta mcp-tv-get-ohlcv, format: columns).
 Aceita arquivos .json/.txt salvos com essas respostas e, com --claude-logs, varre os logs de sessão do Claude Code
 (~/.claude/projects/**/*.jsonl e tool-results/*.txt). Respostas mais novas sobrescrevem as antigas (candle em formação).
+O arquivo atual de cada ativo é mantido e só recebe os candles novos ou mais recentes (desde 13/12/2026: antes era
+regravado só com o que estivesse nos logs, e os logs são apagados pela limpeza do Claude Code).
 O semanal é montado a partir do diário (semana seg–sex, t = primeiro pregão da semana).
 uso: python src/import_tv.py [--claude-logs] [arquivos...]"""
 import json, glob, os, sys
@@ -40,11 +42,14 @@ for p in args:
 
 for (sym, itv), lst in res.items():
     rows = {}
+    tick = sym.split(':')[-1].replace('.', '_')
+    old = os.path.join(DATA_ROOT, tick, {'1h': 'h1.csv', '15m': 'm15.csv'}.get(itv, 'd.csv'))
+    if os.path.exists(old):   # junta com o arquivo atual: os logs do Claude somem com o tempo e não podem apagar o histórico
+        for r in pd.read_csv(old)[['t', 'o', 'h', 'l', 'c', 'v']].itertuples(index=False): rows[int(r[0])] = tuple(r)
     for _, b in sorted(lst, key=lambda x: x[0]):
         for r in zip(b['t'], b['o'], b['h'], b['l'], b['c'], b['v']): rows[r[0]] = r
     d = pd.DataFrame(sorted(rows.values()), columns=['t', 'o', 'h', 'l', 'c', 'v'])
     d['v'] = pd.to_numeric(d['v'], errors='coerce').fillna(0)
-    tick = sym.split(':')[-1].replace('.', '_')
     out = os.path.join(DATA_ROOT, tick); os.makedirs(out, exist_ok=True)
     if itv in ('1h', '15m'):
         d.to_csv(f'{out}/{"h1" if itv == "1h" else "m15"}.csv', index=False)
