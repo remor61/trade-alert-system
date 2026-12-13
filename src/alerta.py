@@ -245,7 +245,9 @@ if __name__ == '__main__':
             atras = int((ref > df.date.iloc[-1]).sum())
             if len(df) < 300: out.append(f'{ex}:{s} 2000-01-01')
             elif atras > 1: out.append(f'{ex}:{s} {df.date.iloc[-1]}')
-        print('\n'.join(out) if out else 'nada: use o lote')
+        LIM = 4   # cota do conector: ~5 chamadas por minuto e ~50 por dia; o resto fica para os próximos scans
+        print('\n'.join(out[:LIM]) if out else 'nada: use o lote')
+        if len(out) > LIM: print(f'# mais {len(out) - LIM} ações ficam para os próximos scans (continuam sem ordens até completar)')
     elif a[:1] == ['posicoes']:
         livre, P, T = caixa(); print(P.to_string(index=False) if len(P) else 'sem posições'); print(f'caixa livre: {livre:,.2f}')
         if len(T): print(T.to_string(index=False))
