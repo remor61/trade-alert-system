@@ -34,22 +34,7 @@ POOL_N = int(os.environ.get('CARTEIRA_POOL', 5) or 0)   # pool de 5 é o padrão
 if POOL_N:
     os.environ['POOL_N'] = str(POOL_N); import pool as PL; SYMS = PL.SYMS
 SYMS = os.environ.get('CARTEIRA_SYMS', SYMS)
-# CARTEIRA_SAI_POOL=1 (teste de 12/12/2026): trade aberto é encerrado no fechamento do dia em que a ação sai do pool
-# (a saída do pool é decidida no fechamento); se a saída original vem antes ou no mesmo dia, vale ela.
-SAI_POOL = os.environ.get('CARTEIRA_SAI_POOL', '') not in ('', '0')
-SAIDAS_POOL = []   # trades encerrados pela saída do pool na última chamada de carteira(): (ativo, entrada, saída original, preço original, saída pelo pool, preço)
 _POOL = None
-_FORA = {}
-def fora_do_pool(P, a):
-    """(próximo índice >= i em que a ação não está no pool no fechamento, fechamentos) por ativo"""
-    if a not in _FORA:
-        sym, _, dates, _ = P[a]; PM = pool_map(P)
-        fora = np.array([d in PM and sym not in PM[d] for d in dates])
-        nxt = np.full(len(dates) + 1, -1); 
-        for i in range(len(dates) - 1, -1, -1): nxt[i] = i if fora[i] else nxt[i + 1]
-        c = pd.read_csv(os.path.join(DATA_ROOT, sym.replace('.', '_'), 'd.csv')).c.values
-        _FORA[a] = (nxt, c)
-    return _FORA[a]
 def pool_map(P):
     global _POOL
     if _POOL is None: _POOL = PL.calcula([p[0] for p in P])[0]
@@ -95,7 +80,7 @@ def carteira(combo, ex, sz, P=None):
         ev += [(dates[x[0]], a, x) for x in L]
     ev.sort(key=lambda z: (z[0], z[1]))
     cash, opn, free, blocked, T = float(BANK), [], {}, set(), []
-    PERDIDOS.clear(); SAIDAS_POOL.clear()
+    PERDIDOS.clear()
     red = skip = openend = fora = 0
     PM = pool_map(P) if POOL_N else None
     for day, a, (e, px, ik, s, st, xb, xp, qd) in ev:
@@ -107,11 +92,6 @@ def carteira(combo, ex, sz, P=None):
         if mx < 1 or (NORED and q > mx): skip += 1; PERDIDOS.append((P[a][0], C.KINDS[ik], day, px, st, xp, q)); continue
         r = q > mx; q = min(q, mx); red += r
         sym, dates = P[a][0], P[a][2]
-        if SAI_POOL and PM is not None:
-            nxt, cl = fora_do_pool(P, a); j = nxt[e]
-            if j >= 0 and (xb is None or j < xb):
-                SAIDAS_POOL.append((sym, day, None if xb is None else dates[xb], xp, dates[j], cl[j]))
-                xb, xp = j, cl[j]
         if xb is None:   # aberto no fim da série: prende o caixa, fora do resultado
             blocked.add(a); openend += 1; cash -= q * px; continue
         pl = q * (xp - px); free[a] = xb; cash -= q * px

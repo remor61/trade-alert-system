@@ -445,22 +445,5 @@ Benchmark do pool (soma dos meses): D 263%, R 241%, período todo 504%.
 - `stoch90_*` piora já em D (226 → 216% e 259 → 251%).
 - Sem o limite de 260, D piora e o DD sobe (26–35% → 38–46% nos setups do editor). Os trades que chegam aos 260 pregões entraram com o %K já acima de 70 (precisam de 95) e o %K 8/3 não chega a 95 em um ano (ex.: MU, gap de 19/11/2020: com limite +2.936 USD, sem limite −237 USD em 06/2022). O limite funciona como uma saída de lucro nesses casos.
 
-### Encerrar o trade quando a ação sai do pool, sem limite de 260 (12/12/2026; teste, não adotado)
-
-`CARTEIRA_SAI_POOL=1`: trade aberto é encerrado no fechamento do dia em que a ação sai do pool (se a saída original vem antes ou no mesmo dia, vale ela). Testado com a saída original e com o take na mínima (`CAMP_STOCH_TAKE=1`), as duas com `CAMP_MAXBARS=0`. Pool de 5 entre 34 ações, banca 10k:
-
-| Variante | Mediana de todas, D / R / período todo | 20 melhores em D (DD ≤ 35%): D / R / período todo |
-|---|---|---|
-| Atual (saída original, limite de 260) | 175 / 124 / 289% | 602 / 326 / 849% |
-| Saída original, sem limite | 175 / 124 / 289% | 572 / 305 / 713% |
-| Saída original, sem limite, sai com o pool | 167 / 121 / 279% | 354 / 237 / 523% |
-| Take na mínima, sem limite | 188 / 104 / 285% | 605 / 164 / 669% |
-| Take na mínima, sem limite, sai com o pool | 181 / 99 / 273% | 404 / 147 / 514% |
-| Take na mínima, limite de 260 | 188 / 104 / 285% | 678 / 191 / 855% |
-
-Setups do editor em D (retorno, DD), atual → saída original + pool → take + pool: SSI + Trap MM50 + Gap 483% (34%) → 445% (47%) → 461% (47%); Inside + Trap MM50 + Gap 499% (28%) → 324% (42%) → 396% (41%); Gap 276% (29%) → 214% (45%) → 287% (41%).
-
-A regra salva trades que ficariam presos (MU, gap de 19/11/2020: −237 → +3.138 USD; GE, gap de 02/12/2020: −90 → +2.404 USD), mas corta tendências que voltam depois de uma queda abaixo da MM50 (AVGO, gap de 24/05/2023: +6.299 → +1.727 USD; META, gap de 31/05/2023: +6.457 → +680 USD; NET, gap de 13/05/2026: sai no próprio dia, +4.044 → +290 USD). Nos setups do editor, cerca de metade dos trades afetados piora, e a soma é negativa (Inside + Trap MM50 + Gap, saída original: 27 trades, +18.107 → +8.950 USD). Exemplos em `results/exemplos_saida_pool_{orig,take}.csv`.
-
 ## Dados
 `data/` e `results/` ficam fora do git: os dados são do TradingView e podem ser refeitos com `import_tv.py`.
