@@ -26,7 +26,7 @@ Backtest e monitoramento do setup de compra em sobrevenda do **Slow Stochastic 8
 | `src/varredura_risco.py` | Varredura do risco por trade (30–200 USD) na carteira com redução, bancas de 10k, 15k e 20k: CSV de tudo e uma planilha por banca (`results/campanhas_carteira<banca>k_risco_<nome>.xlsx`), com benchmark (`python src/varredura_risco.py --desde 2011-11-11 --nome 15anos`). |
 | `src/benchmark.py` | Benchmark de todo teste: quanto cada ação rendeu, comprada e mantida, só nos meses do teste (soma dos retornos mensais e composto), por ação e todas com peso igual. |
 | `src/lens_estados.py` | Estado do indicador LENS (pacote externo em `LENS_PATH`, padrão `~/Downloads/LENS`, fora do git) em cada pregão, lendo só as 300 velas até o dia; cache em `results/lens/`. Usado pelo filtro padrão (`mm50_lens`) e por `CAMP_FILTRO=lens`. |
-| `src/pool.py` | Pool de 5 ações ativas entre as 38 da lista US Stocks (sem VOO, QQQ e FIW): sai com LENS em baixa e 3 fechamentos abaixo da MM50; entra a de maior alta da MM50 em 4 semanas com MM50 subindo, preço acima e LENS em ALTA (senão ALTA SUAVE). Padrão de `carteira.py` e `varredura_risco.py` desde 07/12/2026 (`CARTEIRA_POOL=0` desliga); PLTR e MSTR só podem entrar a partir de 01/03/2026 (`POOL_LIBERA`); `python src/pool.py` grava `results/pool_5.csv`. |
+| `src/pool.py` | Pool de 5 ações ativas entre as 34 da lista US Stocks (sem VOO, QQQ e FIW; sem RDVT, KO, PM e DELL desde 12/12/2026): sai com LENS em baixa e 3 fechamentos abaixo da MM50; entra a de maior alta da MM50 em 4 semanas com MM50 subindo, preço acima e LENS em ALTA (senão ALTA SUAVE). Padrão de `carteira.py` e `varredura_risco.py` desde 07/12/2026 (`CARTEIRA_POOL=0` desliga); PLTR e MSTR só podem entrar a partir de 01/03/2026 (`POOL_LIBERA`); `python src/pool.py` grava `results/pool_5.csv`. |
 | `src/planilha.py` | Formatação das planilhas para o Google Sheets: colunas com "%" viram porcentagem de verdade, USD com milhar. |
 | `tradingview/campanhas.pine` | Indicador do TradingView com os 7 gatilhos da Campanhas: candles coloridos por gatilho (mesma paleta do gráfico; o 123 pinta os 3 candles; o gap só quando fecha; label com todos os sinais quando o candle tem mais de um), compras executadas e, opcional, sinais de venda. |
 | `watchlist.txt` | Ativos da watchlist "US Stocks" do TradingView. |
@@ -323,6 +323,107 @@ A regra MM8 melhora 68% dos setups em D, mas só 28% em R e 44% no período todo
   Nenhum K é melhor nos três períodos. K = 3 melhora 73% das combinações em R e só metade em D. K = 5 faz o contrário: 82% em D e 36% em R. Nos setups do editor, o retorno no período todo cai em 8 dos 9 casos, e o DD passa de 34–35% para 32–53%.
 
 **Entrada sempre 1 centavo acima do gatilho (08/12/2026; padrão a partir desta data).** Antes a entrada ficava 1 tick acima, e o tick era menor que 1 centavo abaixo de 20 USD (preços antigos ajustados por splits). Escolha do usuário, por realismo; o resultado quase não muda. Média dos 20 melhores com DD até 35% (D / R / período todo): antes 702 / 479 / 913%; agora 675 / 495 / 894%. Mediana das combinações em D: 207 → 205%. Setups do editor no período todo: SSI + Trap MM50 + Gap r100 972 → 995% (DD 35%); 123 + Trap + Trap MM50 + Gap r120 917 → 888% (DD 35%); Inside + Gap r90 899 → 895% (DD 34%). Varreduras em `results/campanhas_carteira_varredura_risco_15anos_pool5_cent{,_R,_ALL}.csv`.
+
+**Troca de setup por regime de mercado (08/12/2026; teste, não adotado).** `src/regime_setup.py`, planilha `results/campanhas_regime_setup.xlsx`. Dois setups: A = SSI + Gap r110 e B = 123 + Trap + Gap r120, os dois com saída `stoch95_14`. A cada entrada, o regime no fechamento anterior decide qual setup vale; os trades abertos seguem até a saída. Testadas 8 regras em D (4 regimes × 2 sentidos): LENS do VOO em ALTA, VOO acima da MM50 subindo, % do pool com LENS em alta acima da mediana de 1 ano, e ATR14% do VOO acima da mediana de 1 ano. A melhor em D foi **volatilidade alta → B, baixa → A**:
+
+| Retorno (DD) | D | R | Período todo |
+|---|---|---|---|
+| Fixo A: SSI + Gap r110 | 456% (35%) | 367% (58%) | 951% (35%) |
+| Fixo B: 123 + Trap + Gap r120 | 519% (30%) | 285% (51%) | 910% (35%) |
+| Volatilidade alta → B, baixa → A | **581% (27%)** | **376% (43%)** | 912% (35%) |
+| Benchmark (pool comprado e segurado, soma) | 268% | 199% | 467% |
+
+Em D e em R ela fica acima dos dois setups fixos e com o menor DD. No período todo fica entre os dois (as simulações não se somam: o caixa e as posições abertas mudam de um período para outro). A vantagem é pequena e a regra foi escolhida entre 8; o ganho mais claro é no DD de R.
+
+**Estudo amplo de alternância entre os dois setups (08/12/2026; nenhuma regra adotada).** `src/alternancia/`, planilha `results/campanhas_alternancia_setups.xlsx`. Mesmos A e B do teste acima. 580 regras, todas com dados até o fechamento anterior à entrada: 106 simples (VOO: LENS, MM50, MM200, volatilidade, retorno de 20 e 60 dias, distância do topo de 52 semanas, Stoch; QQQ contra VOO; amplitude do pool; e indicadores da própria ação), 264 pares (E / OU) e 210 com persistência (só troca depois de 5, 10 ou 20 pregões). Base de comparação: 300 alternâncias aleatórias.
+- **As regras não são melhores que o acaso.** O desempenho em D não se repete em R (Spearman −0,29 nas simples, −0,44 nos pares). 8,3% das alternâncias aleatórias batem os dois fixos em D, em R e no período todo (~48 esperadas em 580); as regras conseguiram 11. No período todo, 26% das aleatórias passam de 951% (A fixo), contra 15–21% das regras.
+- **De onde vem a diferença entre A e B:** a diferença anual acompanha a diferença dos gaps (correlação 0,91 em 15 anos). Os dois setups têm o gap; o que muda é qual trade de gap cada carteira consegue pegar (caixa e posição ocupada pelo outro gatilho). SSI e 123 + Trap pesam pouco, e o mercado do ano explica pouco (|correlação| ≤ 0,28 com retorno, volatilidade, LENS e MM200 do VOO).
+- **Por trade (risco de 100 USD):** em D o SSI rendeu mal com o VOO abaixo da MM200 (t = −2,3) e depois de alta forte do pool em 60 dias (t = −3,1); em R os dois padrões se invertem (t = +0,7 e +1,6).
+- **Escolha anual pela regra que foi melhor nos 1, 2 ou 3 anos anteriores:** 904%, 855% e 752%, contra 926%, 870% e 861% do A fixo nos mesmos períodos.
+- Melhores casos que batem os fixos nos três períodos (dentro do esperado pelo acaso): vol. do VOO acima da mediana **e** VOO a menos de 3% do topo → B: D 532% (DD 35%), R 430% (41%), período todo 1.025% (35%); % do pool acima da MM50 acima da mediana, troca após 20 pregões → B: D 535% (30%), R 384% (53%), período todo 1.011% (34%).
+
+**Prioridade do gap na carteira (09/12/2026; nenhuma regra adotada).** `src/alternancia/gap_prioridade.py`, planilha `results/campanhas_gap_prioridade.xlsx`. Mesmos A e B. Regras: reservar caixa para o gap (entradas que não são gap só usam o caixa acima de 1.000 a 6.000 USD), limitar as posições que não são gap (1 a 5 ao mesmo tempo), gap primeiro entre as entradas do mesmo pregão, e combinações.
+- **Pela escolha em D, nada melhora.** A: a melhor em D é reserva 4.000 (467% contra 456%), que perde em R (364% contra 367%) e no período todo (940% contra 951%). B: a melhor em D é gap primeiro (542% contra 519%), que perde em R (275% contra 285%) e no período todo (880% contra 910%).
+- "Máx. 2 não-gap" em B bate o atual nos três (D 529%, R 337%, período todo 999%), mas não é a escolhida em D, sobe o DD (período todo 44% contra 35%; R 56% contra 51%) e o efeito não segue o N (3 ajuda, 4 piora, 5 ≈ atual).
+- **Por quê:** em D, quando um gap é perdido por falta de caixa, ~80% do caixa está preso em outros gaps; reservar caixa contra SSI ou 123 + Trap quase não recupera gaps (A: de 57 perdidos para 47–59). E os gaps perdidos valem pouco: 0 USD (A) e 29 USD (B) por trade com risco de 100, contra 117 e 152 dos gaps aceitos (os gaps se amontoam nas quedas fortes, e os últimos do amontoado rendem menos).
+- Benchmark (ações do pool compradas e mantidas nos mesmos meses, soma): D 268%, R 199%, período todo 467%.
+
+**Check do gap com barras de 1h (09/12/2026; não muda o padrão).** As 20 melhores da varredura atual (banca 10k, DD ≤ 35%, mesmos pools), desde 03/01/2023 (início do 1h), com o dia da entrada do gap resolvido hora a hora (`CAMP_GAP=1h_gap`: barra em que o preço chega ao gatilho e stop de −1% depois da entrada; os outros gatilhos seguem o diário). 1h das 38 ações do pool buscado em 09/12/2026.
+- Média das 20, meses D: diário 111,3% (DD 22,9%) → 1h 87,7% (DD 25,5%); só os gaps 81,5% → 60,7%. Período todo (conferência): 144,9% → 106,7%; gaps 125,0% → 96,4%.
+- Por trade de gap (sem repetir), risco de 100 USD: D 128 → 115 USD, período todo 129 → 119 USD. Stops no próprio dia da entrada: D 72 → 109 (37 a mais só no 1h; 2 só no diário). Na carteira a perda é maior que por trade, porque os stops do mesmo dia liberam caixa para outros gaps, que rendem menos.
+- Benchmark (ações do pool compradas e mantidas nos mesmos meses, desde 03/01/2023, soma): D 112%, período todo 178%. Neste período curto, as 20 melhores ficam no nível do benchmark com o diário e abaixo dele com o 1h.
+- Ressalva: em ações pequenas (RDVT, PLMR, AMSC, EZPW, NTRA, HALO, IREN) a máxima/mínima das barras de 1h (só pregão regular) difere do diário em mais de 0,2% em 23–74% dos dias; quando o 1h não chega ao gatilho, o dia segue a convenção diária.
+
+**Sem gap (09/12/2026; comparação, não muda o padrão).** Mesma varredura atual (10k, pool de 5, desde 11/11/2011, entrada 0,01 USD acima do gatilho), só as combinações sem gap: as 20 melhores com DD até 35% em D são todas Inside + Trap (+ BVI / SSI / Trap MM50) com `stoch95_8`, risco 160–200.
+- Média das 20 (D / R / período todo): sem gap 496% (DD 30%) / 116% (DD 71%) / 543% (DD 54%); com gap 675% (DD 33%) / 326% (DD 63%) / 963% (DD 54%). Benchmark: 268% / 199% / 467%.
+- Desde 03/01/2023, com 1h no dia da entrada em todos os gatilhos (`CAMP_GAP=1h`): sem gap o 1h não muda nada (D 86,7% → 85,5%, DD 18%); com gap cai de 111,3% para 87,4% (DD 26%). Período todo: sem gap 84,4% → 84,9% (DD 31%); com gap 144,9% → 106,1% (DD 38%). Benchmark no período: D 112%, período todo 178%.
+- Leitura: sem gap o resultado não depende da ordem dos preços dentro do dia, mas em 15 anos rende bem menos e vai muito mal nos meses R. Com o gap corrigido pelo 1h, em D ele empata com o sem gap e tem DD maior; no período todo ainda soma ~20 pontos.
+
+**Gap com 5 min da IBKR, 15 anos (10/12/2026; padrão a partir desta data, escolha do usuário; `CAMP_GAP=diario` volta à convenção diária).** Exceção à regra dos dados, pedida pelo usuário em 09/12/2026: barras de 5 min (só pregão regular, negócios) baixadas da Interactive Brokers (`src/import_ibkr.py`, API só leitura) servem **só para a ordem** dos preços no dia da entrada do gap; preços, gatilho e stop continuam os do diário do TradingView (`CAMP_GAP=5m_gap`: stop no dia só se a mínima do diário chega ao stop **e** alguma barra de 5 min depois da entrada chega lá; os outros gatilhos seguem o diário).
+- Dados: 38 ações desde 27/09/2011 ou desde a estreia; AVGO só desde 02/2016, MNST desde 06/2015, DELL desde 12/2018 e TMUS com ~2 anos a menos (contratos novos na IBKR). O diário montado com o 5 min bate com o TV: abertura, máxima e mínima iguais na mediana, fechamento a 0,01–0,17% (leilão de fechamento). IBM antes de 11/2021 vem ajustado pela cisão da Kyndryl (4,7%); o 5 min é posto na escala do diário do TV dia a dia. Cobertura dos gaps: 97% têm 5 min; os outros seguem a convenção diária.
+- Média das 20 melhores (banca 10k, DD ≤ 35%, pool de 5, desde 11/11/2011), diário → 5 min: D 675% (DD 33%) → 481% (DD 39%); R 326% (DD 63%) → 195% (DD 71%); período todo 963% (DD 54%) → 680% (DD 58%). Só os gaps: D 385 → 218%, R 278 → 152%, período todo 698 → 444%.
+- Por trade de gap com 5 min (sem repetir), risco de 100 USD: D 129 → 74 USD, R 110 → 59, período todo 141 → 91. Stops no próprio dia da entrada: D 1.578 → 2.565 (soma das 20). A convenção diária (candle de alta: mínima antes da máxima) esconde as quedas depois da entrada nos gaps que abrem abaixo do gatilho.
+- Comparação: sem gap (seção acima) 496% / 116% / 543%; benchmark 268% / 199% / 467%. Com o 5 min, o gap ainda soma em D (481 contra 496 sem gap: empata, com DD maior) e em R (195 contra 116), e fica acima do benchmark em D e no período todo, mas abaixo dele em R.
+
+**Varredura completa com o gap em 5 min (10/12/2026).** `python src/varredura_risco.py --desde 2011-11-11 --nome 15anos_pool5_5m --bancas 10000` (e `_R`, `_ALL` com `MONTHS=R` / `ALL`): 127 combinações x 14 saídas x 18 riscos, banca 10k, pool de 5, filtro MM50 + LENS, stop do gap −1%, entrada 1 centavo acima. Arquivos `results/campanhas_carteira{_varredura_risco_15anos_pool5_5m,10k_risco_15anos_pool5_5m}{,_R,_ALL}`.
+- 20 melhores em D com DD até 35% (D / R / período todo): **500% (DD 31%) / 140% (DD 71%) / 594% (DD 53%)**; antes, com o gap no diário, 675 / 326 / 963%. Benchmark do pool nos mesmos meses (soma): 266% / 199% / 465%.
+- O topo de D agora é quase todo **sem gap**: Inside + Trap + BVI (+ SSI / Trap MM50) com `stoch95_8`, risco 160–200 (até 558% em D), mas em R ficam em 78–135% com DD de 56–87%, abaixo do benchmark. As únicas com gap entre as 20 são Inside + Trap MM50 + Gap `stoch95_8` risco 150–190: 472–493% em D, 206–232% em R, 748–790% no período todo (DD 30–34% em D, 68–79% em R).
+- Mediana de todas as combinações (D / R / período todo): 160 / 99 / 256% (antes 205 / 136 / 327%). Em D, mediana com gap 191% (antes 354%), sem gap 135% (igual).
+- Setups do editor até 10/12/2026 (D / R / período todo, DD em D): SSI + Trap MM50 + Gap r100 `stoch95_14` 349 / 319 / 676% (32%), antes 511 / 400 / 995%; 123 + Trap + Trap MM50 + Gap r120 `stoch95_14` 328 / 234 / 574% (44%), antes 523 / 315 / 888%; Inside + Gap r90 `stoch95_8` 351 / 281 / 658% (31%), antes 415 / 436 / 895%.
+
+**Setups do editor desde 11/12/2026** (escolhidos pelo usuário; gap pelo 5 min):
+
+| Setup | Saída | Risco | D | R | Período todo |
+|---|---|---|---|---|---|
+| BVI + SSI + Trap MM50 + Gap | `stoch95_14` | 100 | +322% (29%) | +319% (58%) | +691% (35%) |
+| Inside + Gap | `stoch95_8` | 80 | +312% (28%) | +263% (47%) | +590% (34%) |
+| SSI + Trap MM50 + Gap | `stoch95_14` | 80 | +293% (25%) | +257% (46%) | +549% (30%) |
+| 123 + Inside + SSI + Trap MM50 + Gap | `sinal` | 190 | +287% (26%) | +200% (37%) | +564% (33%) |
+
+Benchmark do pool (soma dos meses): D 266%, R 199%, período todo 465%.
+
+### Sem RDVT, KO, PM e DELL (12/12/2026; padrão a partir desta data)
+
+O P&L por ação nas 1.778 combinações (127 gatilhos × 14 saídas, risco de 100 USD) mostra ações que perdem na maioria dos setups:
+
+| Ação | Setups negativos, % (D / R / período todo) | Negativa nos 4 setups do editor em |
+|---|---|---|
+| RDVT | 81 / 95 / 96 | D, R e período todo |
+| KO | 91 / 93 / 96 | D, R e período todo |
+| PM | 77 / 63 / 69 | D |
+| DELL | 9 / 81 / 38 | R |
+
+O usuário mandou tirar as quatro do pool, que fica com 34 ações (`src/pool.py`). DELL foi escolhida olhando os meses R, e as outras três também perdem em R; por isso o R abaixo não é validação limpa. Além disso, as quatro saíram porque perderam nestes mesmos backtests, e o ganho tende a ser menor daqui para frente. Varredura completa em `results/campanhas_carteira10k_risco_15anos_pool5_5m_sem4{,_R,_ALL}.xlsx`.
+
+| | D | R | Período todo |
+|---|---|---|---|
+| Mediana de todas as combinações, 38 → 34 ações | 159% → 175% | 98% → 124% | 256% → 289% |
+| Combinações que melhoram | 77% | 83% | 84% |
+| 20 melhores em D com DD até 35% | 500% (DD 30%) → 602% (DD 33%) | 140% (DD 71%) → 326% (DD 51%) | 594% (DD 53%) → 849% (DD 54%) |
+| Benchmark do pool (soma dos meses) | 266% → 263% | 199% → 241% | 465% → 504% |
+
+Os setups do editor, com 34 ações (retorno, DD):
+
+| Setup | Saída | Risco | D | R | Período todo |
+|---|---|---|---|---|---|
+| BVI + SSI + Trap MM50 + Gap | `stoch95_14` | 100 | +510% (34%) | +382% (65%) | +929% (40%) |
+| Inside + Gap | `stoch95_8` | 80 | +446% (33%) | +328% (47%) | +786% (40%) |
+| SSI + Trap MM50 + Gap | `stoch95_14` | 80 | +433% (31%) | +314% (51%) | +751% (28%) |
+| 123 + Inside + SSI + Trap MM50 + Gap | `sinal` | 190 | +322% (23%) | +234% (41%) | +628% (31%) |
+
+Em D, o benchmark do pool quase não muda: o ganho vem de cortar os trades perdedores dessas ações, não de um pool melhor. O DD sobe um pouco nos três primeiros setups. O melhor em D passa a ser Inside + Trap MM50 + Gap, `stoch95_8`, risco 140: 646% em D (DD 34%), 309% em R (DD 64%) e 1034% no período todo.
+
+### Setups do editor desde 12/12/2026 (escolhidos pelo usuário)
+
+Pool de 5 entre as 34 ações, banca 10k (retorno, DD):
+
+| Setup | Saída | Risco | D | R | Período todo |
+|---|---|---|---|---|---|
+| SSI + Trap MM50 + Gap | `stoch95_14` | 90 | +483% (34%) | +329% (58%) | +825% (32%) |
+| Inside + Trap MM50 + Gap | `stoch95_8` | 80 | +499% (28%) | +310% (46%) | +808% (35%) |
+| Gap | `stoch95_8` | 80 | +276% (29%) | +350% (47%) | +714% (34%) |
+
+Benchmark do pool (soma dos meses): D 263%, R 241%, período todo 504%.
 
 ## Dados
 `data/` e `results/` ficam fora do git: os dados são do TradingView e podem ser refeitos com `import_tv.py`.

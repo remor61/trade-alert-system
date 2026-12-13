@@ -14,7 +14,7 @@ trade continua a do sizing original (10.000 USD), qualquer que seja a banca. CAR
 a quantidade inteira, o trade não é feito (sinal perdido, ativo segue livre); grava com sufixo _semreducao.
 CARTEIRA_POOL=5 (padrão desde 07/12/2026; CARTEIRA_POOL=0 desliga e volta aos 15 ativos): usa as ações da lista do pool (src/pool.py) e só aceita entradas em ações que estavam no pool no fechamento
 anterior à entrada (o mesmo pool para todos os setups); sinal fora do pool não conta como perdido. CARTEIRA_SYMS troca a lista.
-uso: python src/carteira.py [--desde AAAA-MM-DD] [TICKER ...]   (padrão: as 38 ações do pool, desde 2020)"""
+uso: python src/carteira.py [--desde AAAA-MM-DD] [TICKER ...]   (padrão: as 34 ações do pool, desde 2020)"""
 import os, sys, itertools, heapq, numpy as np, pandas as pd
 from concurrent.futures import ProcessPoolExecutor
 from config import DATA_ROOT, RESULTS, MONTHS
