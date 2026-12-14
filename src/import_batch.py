@@ -24,7 +24,10 @@ def coleta(x, stamp):
     if isinstance(x, dict):
         if all(isinstance(x.get(k), (int, float)) for k in CHAVES) and nome(x):
             achados.append((stamp, nome(x), *(float(x[k]) for k in CHAVES), float(x.get('volume') or 0)))
-        else: [coleta(v, stamp) for v in x.values()]
+        else:
+            for k, v in x.items():   # formato do lote: {"data": {"NASDAQ:AAPL": {"open": ..., ...}, ...}}
+                if isinstance(v, dict) and ':' in k and 'symbol' not in v: v = {**v, 'symbol': k}
+                coleta(v, stamp)
     elif isinstance(x, list): [coleta(v, stamp) for v in x]
     elif isinstance(x, str) and '"high"' in x and '"open"' in x:
         i = x.find('{')
@@ -65,7 +68,7 @@ for sym, (t, o, h, l, c, v, agora) in sorted(ult.items()):
     df = pd.concat([df[df.t != t], pd.DataFrame([[t, o, h, l, c, v]], columns=['t', 'o', 'h', 'l', 'c', 'v'])]).sort_values('t').reset_index(drop=True)
     df.to_csv(f, index=False)
     ny = pd.to_datetime(df.t, unit='s').dt.tz_localize('UTC').dt.tz_convert('America/New_York')
-    wk = (ny - pd.to_timedelta(ny.dt.weekday, unit='D')).dt.date   # igual a import_tv.py
+    wk = (ny - pd.to_timedelta(ny.dt.day_of_week, unit='D')).dt.date   # igual a import_tv.py
     w = df.groupby(wk).agg(t=('t', 'first'), o=('o', 'first'), h=('h', 'max'), l=('l', 'min'), c=('c', 'last'), v=('v', 'sum'))
     w.reset_index(drop=True).to_csv(os.path.join(DATA_ROOT, tick, 'w.csv'), index=False)
     print(f'{sym:14} {pd.Timestamp(t, unit="s").date()}  o {o} h {h} l {l} c {c}  (resposta de {agora:%d/%m %H:%M} NY)')

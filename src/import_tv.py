@@ -57,7 +57,7 @@ for (sym, itv), lst in res.items():
         continue
     d.to_csv(f'{out}/d.csv', index=False)
     dt = pd.to_datetime(d.t, unit='s').dt.tz_localize('UTC').dt.tz_convert('America/New_York')
-    wk = (dt - pd.to_timedelta(dt.dt.weekday, unit='D')).dt.date
+    wk = (dt - pd.to_timedelta(dt.dt.day_of_week, unit='D')).dt.date
     w = d.groupby(wk).agg(t=('t', 'first'), o=('o', 'first'), h=('h', 'max'), l=('l', 'min'), c=('c', 'last'), v=('v', 'sum')).reset_index(drop=True)
     w.to_csv(f'{out}/w.csv', index=False)
     print(f'{sym:22s} diário {len(d):5d} ({pd.to_datetime(d.t.iloc[0], unit="s").date()} → {pd.to_datetime(d.t.iloc[-1], unit="s").date()})  semanal {len(w)}')

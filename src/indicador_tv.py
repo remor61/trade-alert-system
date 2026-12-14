@@ -1,6 +1,6 @@
 """Gera o indicador "Campanhas ao vivo" (tradingview/campanhas_ao_vivo.pine) com o LENS e o pool embutidos.
-O LENS (estado de cada dia, do cache results/lens) entra em blocos de dias seguidos com o mesmo estado, desde LENS_DESDE;
-o pool entra como intervalos (em pool no fechamento de A até B). Saída: results/campanhas_ao_vivo.pine (o arquivo do
+O LENS (estado de cada dia, do cache results/lens) entra em blocos de dias seguidos com o mesmo estado e o pool como
+intervalos, os dois desde LENS_DESDE (antes disso o indicador não mostra filtro) (em pool no fechamento de A até B). Saída: results/campanhas_ao_vivo.pine (o arquivo do
 repositório fica com o bloco DADOS vazio). Use o pool já calculado pelo scan (src/alerta.py) para não repetir a conta.
 uso: python src/indicador_tv.py [--desde AAAA-MM-DD]"""
 import os, sys, datetime as dt
@@ -13,12 +13,12 @@ import pool as PL
 ROOT = os.path.dirname(here)
 TEMPLATE = os.path.join(ROOT, 'tradingview', 'campanhas_ao_vivo.pine')
 SAIDA = os.path.join(RESULTS, 'campanhas_ao_vivo.pine')
-LENS_DESDE = dt.date(2022, 1, 1)
+LENS_DESDE = dt.date(2026, 1, 1)   # o código vai inteiro na atualização diária: quanto menor, melhor
 
 def ymd(d): return d.year * 10000 + d.month * 100 + d.day
 
 def bloco(PM, desde=LENS_DESDE, atualizado=None):
-    syms = PL.SYMS.split(); dias = sorted(PM)
+    syms = PL.SYMS.split(); dias = sorted(x for x in PM if x >= desde)
     linhas = []
     for s in syms:
         E = LE.carrega(s.replace('.', '_')) or {}
@@ -34,12 +34,13 @@ def bloco(PM, desde=LENS_DESDE, atualizado=None):
         if a is not None: iv.append(f'{ymd(a)}-99999999')
         L, P = ';'.join(runs), ';'.join(iv)
         quebra = lambda x: ' + '.join(f'"{x[i:i + 3000]}"' for i in range(0, len(x), 3000)) or '""'
-        linhas.append(f'        "{s}" => [{quebra(L)}, {quebra(P)}]')
+        linhas.append((f'        "{s}" => {quebra(L)}', f'        "{s}" => {quebra(P)}'))
     ult = max(dias); atual = ', '.join(sorted(PM[ult]))
     return ('// ==== DADOS (gerado) ====\n'
             f'string ATUALIZADO = "{atualizado or ult.strftime("%d/%m/%Y")}"\n'
             f'string POOL_ATUAL = "{atual}"\n'
-            'dados(string t) =>\n    switch t\n' + '\n'.join(linhas) + '\n        => ["", ""]\n// ==== FIM DOS DADOS ====')
+            'lensDe(string t) =>\n    switch t\n' + '\n'.join(a for a, _ in linhas) + '\n        => ""\n'
+            'poolDe(string t) =>\n    switch t\n' + '\n'.join(b for _, b in linhas) + '\n        => ""\n// ==== FIM DOS DADOS ====')
 
 def gera(PM, desde=LENS_DESDE, atualizado=None):
     src = open(TEMPLATE).read()

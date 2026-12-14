@@ -7,7 +7,10 @@ Backtest e monitoramento do setup de compra em sobrevenda do **Slow Stochastic 8
 | Pasta / arquivo | O que é |
 |---|---|
 | `src/config.py` | Caminhos (`data/`, `results/`), ativos excluídos do pool e o filtro de meses (`MONTHS`). |
-| `src/import_tv.py` | Monta `data/<TICKER>/d.csv` e `w.csv` a partir das respostas do TradingView (`mcp-tv-get-ohlcv`). |
+| `src/import_tv.py` | Monta `data/<TICKER>/d.csv` e `w.csv` a partir das respostas do TradingView (`mcp-tv-get-ohlcv`), juntando com o arquivo atual. |
+| `src/import_batch.py` | Junta o candle do dia das 34 ações a partir de uma chamada `mcp-tv-get-symbol-data-batch` (scan ao vivo). |
+| `src/alerta.py` | Scan ao vivo da carteira real: pool, ordens com sizing, saídas das posições registradas (`compra`, `venda`, `posicoes`, `faltando`). |
+| `src/indicador_tv.py` | Gera o indicador `tradingview/campanhas_ao_vivo.pine` com o LENS e o pool embutidos. |
 | `src/stoch.py` | Slow Stoch 8/3/3. |
 | `src/bt.py` | Backtest base: episódios do Slow Stoch, gatilhos 123 / inside / trap / rompimento (semanal e diário), stop no último fundo, alvos, simulador com barras diárias. Grava `data/<TICKER>/trades.csv`. |
 | `src/ob.py` | Order blocks (zonas de interesse, não gatilho). |
@@ -424,6 +427,19 @@ Pool de 5 entre as 34 ações, banca 10k (retorno, DD):
 | Gap | `stoch95_8` | 80 | +276% (29%) | +350% (47%) | +714% (34%) |
 
 Benchmark do pool (soma dos meses): D 263%, R 241%, período todo 504%.
+
+## Carteira real (desde 14/12/2026)
+
+O usuário opera manualmente, a partir dos alertas, a estratégia **SSI + Trap MM50 + Gap, risco 90 USD (76,5–103,5), saída `stoch95_14`**, com banca de 10.000 USD e o pool de 5 entre as 34 ações. As regras são as mesmas do backtest (`campanhas.py`, `carteira.py`, `pool.py`); só os dados mudam (`MONTHS=ALL`).
+
+- **Scans** (`python src/alerta.py --momento pre|fim|pos`), agendados no app de segunda a sexta às 11:00, 17:30 e 18:30 de Brasília (30 min antes da abertura, 30 min antes do fechamento e 30 min depois do fechamento de Nova York no horário padrão dos EUA; no horário de verão americano, de março a novembro, adiantar 1 hora). Relatórios em `results/alertas/`.
+  - `pre`: pool do último fechamento, ordens de compra do dia (compra stop 0,01 acima do gatilho, stop, quantidade), gap condicional, posições abertas.
+  - `fim`: candle em formação; posições com %K no nível de saída (vender no fechamento), ordens atingidas, pool provisório.
+  - `pos`: pool com o fechamento, ordens de amanhã e o indicador do TradingView atualizado.
+- **Posições**: o usuário informa cada execução; nada é assumido. `python src/alerta.py compra SYM QTD PRECO STOP GATILHO [data]`, `venda SYM PRECO [data] [motivo]`, `posicoes`. Arquivos em `data/carteira_real/`. Caixa = 10.000 + realizado − posições abertas; o nível de saída (95 ou 80) vem do %K 14/3 do pregão antes da entrada.
+- **Dados**: a cota do conector TradingView é pequena (~50 chamadas por dia, ~5 por minuto, observado em 13/12/2026). Cada scan usa 1 `get-symbol-data-batch` (34 ações) + 1 `get-ohlcv` de referência (AAPL); `alerta.py faltando` lista no máximo 4 ações por scan que precisam de `get-ohlcv` (sem histórico ou mais de 1 pregão atrás). Ação com dados incompletos fica sem ordem e o relatório avisa.
+- **Indicador "Campanhas ao vivo"** (`USER;f3713f0cae284ff98d1f6677333f60ab` na conta do usuário): todos os gatilhos (coloridos no filtro, cinza fora), LENS em faixa com as cores do editor, fundo azul no pool e quadro com o pool atual; sem stoch nem médias. Conferido contra o Python em WMT (250 pregões, gatilhos, LENS, pool e filtro iguais). LENS e pool embutidos desde 01/01/2026.
+- Em 13/12/2026 o `import_tv.py` regravou o `d.csv` de 25 ações só com o que restava nos logs; o histórico foi baixado de novo e conferido (os 3 setups do editor voltam a dar 483%, 499% e 276% nos meses D).
 
 ## Dados
 `data/` e `results/` ficam fora do git: os dados são do TradingView e podem ser refeitos com `import_tv.py`.

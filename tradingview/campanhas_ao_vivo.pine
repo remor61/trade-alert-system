@@ -13,9 +13,12 @@ indicator("Campanhas ao vivo", overlay = true, max_lines_count = 500, max_labels
 // ==== DADOS (gerado) ====
 string ATUALIZADO = ""
 string POOL_ATUAL = ""
-dados(string t) =>
+lensDe(string t) =>
     switch t
-        => ["", ""]
+        => ""
+poolDe(string t) =>
+    switch t
+        => ""
 // ==== FIM DOS DADOS ====
 
 grpG = "Gatilhos de compra"
@@ -46,7 +49,8 @@ FIB = 0.14
 TK = 0.01
 
 // ---------- LENS e pool embutidos ----------
-[lensStr, poolStr] = dados(syminfo.ticker)
+string lensStr = lensDe(syminfo.ticker)
+string poolStr = poolDe(syminfo.ticker)
 var array<int> lD = array.new<int>()
 var array<int> lE = array.new<int>()
 var array<int> pA = array.new<int>()
