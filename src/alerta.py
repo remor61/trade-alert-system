@@ -1,5 +1,5 @@
-"""Scan ao vivo da carteira real (desde 14/12/2026): SSI + Trap MM50 + Gap, saída stoch95_14, risco 90 USD (76,5–103,5),
-banca de 10.000 USD, pool de 5 entre as 34 ações de src/pool.py, filtro MM50 + LENS fora de baixa. Mesmas regras do backtest
+"""Scan ao vivo da carteira real (desde 14/12/2026): BVI + SSI + Trap MM50 + Gap, saída stoch95_14, risco 40 USD (34–46),
+banca de 5.000 USD (até 14/12/2026 de manhã: SSI + Trap MM50 + Gap, risco 90, banca 10.000), pool de 5 entre as 34 ações de src/pool.py, filtro MM50 + LENS fora de baixa. Mesmas regras do backtest
 (src/campanhas.py, src/carteira.py); só os dados mudam: todos os meses valem (MONTHS=ALL).
 
 Momentos (horário de Nova York; o padrão vem do relógio):
@@ -10,7 +10,7 @@ Momentos (horário de Nova York; o padrão vem do relógio):
   pos  depois do fechamento: pool atualizado com o fechamento do dia e as ordens de amanhã.
 
 Posições reais: o usuário informa cada execução (o scan não assume nada).
-  python src/alerta.py compra SYM QTD PRECO STOP GATILHO [AAAA-MM-DD]   (GATILHO: ssi, trapmm ou gap)
+  python src/alerta.py compra SYM QTD PRECO STOP GATILHO [AAAA-MM-DD]   (GATILHO: bvi, ssi, trapmm ou gap)
   python src/alerta.py venda SYM PRECO [AAAA-MM-DD] [motivo]
   python src/alerta.py posicoes
 Arquivos em DATA_ROOT/carteira_real/ (fora do git): posicoes.csv (abertas) e trades.csv (encerradas).
@@ -30,10 +30,10 @@ from sizing import shares
 
 NY = ZoneInfo('America/New_York')
 NYSE = set('CAT GE LLY MA IBM JPM BRK.B V NET'.split())   # as outras 25 são da NASDAQ (símbolos do TradingView)
-KINDS = ('ssi', 'trapmm', 'gap')
-NOME = {'ssi': 'SSI', 'trapmm': 'Trap MM50', 'gap': 'Gap'}
-SAIDA, RISCO, RLO, RHI = 'stoch95_14', 90, 76.5, 103.5
-BANCA, POS_MAX = 10_000, 10_000
+KINDS = ('bvi', 'ssi', 'trapmm', 'gap')
+NOME = {'bvi': 'BVI', 'ssi': 'SSI', 'trapmm': 'Trap MM50', 'gap': 'Gap'}
+SAIDA, RISCO, RLO, RHI = 'stoch95_14', 40, 34, 46
+BANCA, POS_MAX = 5_000, 10_000   # posição máxima por trade: 10.000 USD, como no backtest (o caixa limita antes)
 INICIO = dt.date(2026, 12, 14)
 DIR = os.path.join(DATA_ROOT, 'carteira_real')
 POS, TRD = os.path.join(DIR, 'posicoes.csv'), os.path.join(DIR, 'trades.csv')

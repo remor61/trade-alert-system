@@ -11,8 +11,8 @@ aquele dia e simula o usuário seguindo o scan:
   3. roda o scan de t: vende no fechamento de t as posições com sinal de saída (%K 14/3 >= 95/80, ou 260 pregões), roda o
      scan de novo se vendeu (a ação fica livre para ordens novas) e guarda as ordens para t+1.
 Meses (--meses, padrão D): D só aceita entradas nos meses D; ALL em todos (é só um teste do código, não serve para
-escolher regras). O backtest roda em outro processo (MONTHS igual, sizing 90 USD 76,5–103,5,
-SSI + Trap MM50 + Gap, saída stoch95_14, desde o mesmo dia) e os trades são comparados um a um.
+escolher regras). O backtest roda em outro processo (MONTHS igual, os mesmos gatilhos, saída, sizing e banca de
+src/alerta.py, desde o mesmo dia) e os trades são comparados um a um.
 uso: python src/replay_alerta.py [--meses D|ALL] [--qtd-executado] [--desde AAAA-MM-DD] [--ate AAAA-MM-DD]   (padrão: os últimos 2 anos de dados)
 saída: results/replay_alerta_trades.csv e o resumo na tela"""
 import os, sys, shutil, tempfile, subprocess, json, datetime as dt
@@ -21,17 +21,18 @@ import pandas as pd, numpy as np
 
 REAL = os.environ.get('DATA_ROOT', os.path.join(os.path.dirname(here), 'data'))
 REAL_RES = os.environ.get('RESULTS', os.path.join(os.path.dirname(here), 'results'))
-COMBO, SAIDA, SZ = ('ssi', 'trapmm', 'gap'), 'stoch95_14', (90, 76.5, 103.5)
 
 QTD_EXEC = '--qtd-executado' in sys.argv   # abriu acima do gatilho: refaz a quantidade pelo preço da abertura (só bate com CARTEIRA_QTD=executado)
 MESES = sys.argv[sys.argv.index('--meses') + 1] if '--meses' in sys.argv else 'D'
 
 def backtest(desde):
     """trades da carteira (meses D) num processo separado"""
+    import alerta as A   # já importado por main() com DATA_ROOT apontando para a pasta temporária
+    COMBO, SAIDA, SZ, BANCA = A.KINDS, A.SAIDA, (A.RISCO, A.RLO, A.RHI), A.BANCA
     code = f"""
 import sys, json; sys.path.insert(0, {here!r})
 import pandas as pd, carteira as K, campanhas as C
-K.SIZING = {{'risco90': {SZ!r}}}
+K.SIZING = {{'risco90': {SZ!r}}}; K.BANK = {BANCA!r}
 since = pd.Timestamp({str(desde)!r}).date()
 P = [K.prep((s.replace('.', '_'), since)) for s in K.SYMS.split()]
 P = [(s.replace('_', '.'), st, dates, out) for s, st, dates, out in P]
@@ -99,7 +100,7 @@ def main():
             d = D[sym]; e = ix[sym][t]; hk = None
             B = d['h1'].get(t) if kind == 'gap' else None
             if B is not None and (r := C.entry_1h(B, px)) is not None: hk = r[0]
-            x = C.sim(d, e, fill, st, None, SAIDA, {}, hk)
+            x = C.sim(d, e, fill, st, None, A.SAIDA, {}, hk)
             abertas[sym] = (e, st, q != qq)
             if x is not None and x[0] == e: no_dia.append((sym, float(x[1])))
         for sym, px in no_dia: A.registra_venda(sym, px, str(t), 'stop no dia'); abertas.pop(sym)

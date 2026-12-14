@@ -9,7 +9,7 @@ VERDE, VERMELHO, AMBAR, AZUL, ROXO = '#16a34a', '#dc2626', '#d97706', '#2563eb',
 FONTE = "font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
 MOMENTO = {'pre': ('Pré', 'Antes da abertura'), 'fim': ('Fim', 'Antes do fechamento'), 'pos': ('Pós', 'Depois do fechamento')}
 DIA = 'seg ter qua qui sex sáb dom'.split()
-COR_SETUP = {'SSI': ROXO, 'Trap MM50': AZUL, 'Gap': '#0891b2'}
+COR_SETUP = {'BVI': AMBAR, 'SSI': ROXO, 'Trap MM50': AZUL, 'Gap': '#0891b2'}
 
 def f2(x): return f'{x:,.2f}'
 def f0(x): return f'{x:,.0f}'
@@ -113,7 +113,7 @@ def _banca(ctx):
     leg += (f'<span style="font-size:12px;color:{CINZA};white-space:nowrap"><span style="display:inline-block;width:9px;'
             f'height:9px;border-radius:2px;background:{BORDA}"></span> caixa {f0(ctx["livre"])}</span>')
     return cartao(k + f'<div style="height:12px"></div>{barra(partes, 14)}<div style="margin-top:7px">{leg}</div>'
-                  f'<div style="font-size:11px;color:{CINZA_CL};margin-top:6px">USD. Banca 10.000 + realizado; caixa = banca − posições pelo preço de entrada.</div>')
+                  f'<div style="font-size:11px;color:{CINZA_CL};margin-top:6px">USD. Banca {f0(ctx["banca"])} + realizado; caixa = banca − posições pelo preço de entrada.</div>')
 
 def _posicoes(ctx):
     P = ctx['posicoes']
@@ -195,7 +195,7 @@ def html(ctx):
             f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'
             f'<td><div style="margin-bottom:10px"><span style="background:{cor_tag};color:#ffffff;border-radius:6px;'
             f'padding:4px 10px;font-size:12px;font-weight:700">{e(tag)}</span></div>'
-            f'<div style="font-size:11px;color:{CINZA_CL};letter-spacing:2px;font-weight:700">CAMPANHAS · SSI + TRAP MM50 + GAP</div>'
+            f'<div style="font-size:11px;color:{CINZA_CL};letter-spacing:2px;font-weight:700">CAMPANHAS · BVI + SSI + TRAP MM50 + GAP · RISCO 40</div>'
             f'<div style="font-size:22px;color:#ffffff;font-weight:700;margin-top:4px">{MOMENTO[m][1]}</div>'
             f'<div style="font-size:13px;color:{CINZA_CL};margin-top:3px">{DIA[ag.weekday()]} {ag:%d/%m/%Y} · {ag:%H:%M} Nova York · {dados}</div></td>'
             f'</tr></table></td></tr>')
@@ -209,7 +209,7 @@ def html(ctx):
              + secao(f"Pool no fechamento de {ctx['fech']:%d/%m}", _pool(ctx)))
     rodape = (f'<tr><td style="padding:18px 24px 22px 24px;font-size:11px;color:{CINZA};line-height:1.5">'
               'Para registrar uma execução, escreva numa sessão do Claude Code (repositório trade-alert-system): '
-              '<i>comprei QTD SYM a PRECO, stop STOP, gatilho ssi|trapmm|gap</i> ou <i>vendi SYM a PRECO</i>.<br>'
+              '<i>comprei QTD SYM a PRECO, stop STOP, gatilho bvi|ssi|trapmm|gap</i> ou <i>vendi SYM a PRECO</i>.<br>'
               'Regras do backtest, não recomendação de investimento. Confira preços e quantidades antes de enviar as ordens.</td></tr>')
     return (f'<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>'
             f'<body style="margin:0;padding:0;background:{FUNDO}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
