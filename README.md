@@ -428,6 +428,8 @@ Pool de 5 entre as 34 ações, banca 10k (retorno, DD):
 
 Benchmark do pool (soma dos meses): D 263%, R 241%, período todo 504%.
 
+Desde 14/12/2026 (escolha do usuário) a quantidade sai do preço e do stop da **ordem** (o gatilho, que o scan manda antes da abertura), mesmo quando a ação abre acima dele; antes saía do preço executado. O teto de caixa usa o mesmo preço. Em D: 487% (DD 34%), 488% (DD 27%) e 276% (DD 29%); o Gap sozinho não muda, porque só entra se abrir abaixo do gatilho. Benchmark do pool em D: 263%. As colunas R e período todo acima são da regra anterior. `CARTEIRA_QTD=executado` volta à regra antiga.
+
 ## Carteira real (desde 14/12/2026)
 
 O usuário opera manualmente, a partir dos alertas, a estratégia **SSI + Trap MM50 + Gap, risco 90 USD (76,5–103,5), saída `stoch95_14`**, com banca de 10.000 USD e o pool de 5 entre as 34 ações. As regras são as mesmas do backtest (`campanhas.py`, `carteira.py`, `pool.py`); só os dados mudam (`MONTHS=ALL`).
@@ -437,7 +439,7 @@ O usuário opera manualmente, a partir dos alertas, a estratégia **SSI + Trap M
   - `pre`: pool do último fechamento, ordens de compra do dia (compra stop 0,01 acima do gatilho, stop, quantidade), gap condicional, posições abertas.
   - `fim`: candle em formação; posições com %K no nível de saída (vender no fechamento), ordens atingidas, pool provisório.
   - `pos`: pool com o fechamento, ordens de amanhã e o indicador do TradingView atualizado.
-- **Posições**: o usuário informa cada execução; nada é assumido. `python src/alerta.py compra SYM QTD PRECO STOP GATILHO [data]`, `venda SYM PRECO [data] [motivo]`, `posicoes` (pela nuvem: `scripts/nuvem.sh registra ...` e `scripts/nuvem.sh commit MSG`). Arquivos em `data/carteira_real/` do repositório de dados. Caixa = 10.000 + realizado − posições abertas; o nível de saída (95 ou 80) vem do %K 14/3 do pregão antes da entrada.
+- **Posições**: o usuário informa cada execução; nada é assumido. `python src/alerta.py compra SYM QTD PRECO STOP GATILHO [data]`, `venda SYM PRECO [data] [motivo]`, `posicoes` (pela nuvem: `scripts/nuvem.sh registra ...` e `scripts/nuvem.sh commit MSG`). Arquivos em `data/carteira_real/` do repositório de dados. A quantidade do relatório vale mesmo se a ação abrir acima do gatilho (o backtest faz igual desde 14/12/2026). Caixa = 10.000 + realizado − posições abertas; o nível de saída (95 ou 80) vem do %K 14/3 do pregão antes da entrada.
 - **Dados**: a cota do conector TradingView é pequena (~50 chamadas por dia, ~5 por minuto, observado em 13/12/2026). Cada scan usa 1 `get-symbol-data-batch` (34 ações) + 1 `get-ohlcv` de referência (AAPL); `alerta.py faltando` lista no máximo 4 ações por scan que precisam de `get-ohlcv` (sem histórico ou mais de 1 pregão atrás). Ação com dados incompletos fica sem ordem e o relatório avisa.
 - **Indicador "Campanhas ao vivo"** (`USER;f3713f0cae284ff98d1f6677333f60ab` na conta do usuário): todos os gatilhos (coloridos no filtro, cinza fora), LENS em faixa com as cores do editor, fundo azul no pool e quadro com o pool atual, as regras (gatilhos, entrada, stop, filtro e saída) e as ordens do próximo pregão da ação aberta; sem stoch nem médias. Conferido contra o Python em WMT (250 pregões, gatilhos, LENS, pool e filtro iguais). LENS e pool embutidos desde 01/01/2026.
 - Em 13/12/2026 o `import_tv.py` regravou o `d.csv` de 25 ações só com o que restava nos logs; o histórico foi baixado de novo e conferido (os 3 setups do editor voltam a dar 483%, 499% e 276% nos meses D).
