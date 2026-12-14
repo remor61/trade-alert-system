@@ -4,7 +4,7 @@ Aceita arquivos .json/.txt salvos com essas respostas e, com --claude-logs, varr
 O arquivo atual de cada ativo é mantido e só recebe os candles novos ou mais recentes (desde 13/12/2026: antes era
 regravado só com o que estivesse nos logs, e os logs são apagados pela limpeza do Claude Code).
 O semanal é montado a partir do diário (semana seg–sex, t = primeiro pregão da semana).
-uso: python src/import_tv.py [--claude-logs] [arquivos...]"""
+uso: python src/import_tv.py [--claude-logs] [--so-existentes] [arquivos...]"""
 import json, glob, os, sys
 import pandas as pd
 from config import DATA_ROOT
@@ -27,6 +27,8 @@ def walk(x, stamp):
     elif isinstance(x, list): [walk(v, stamp) for v in x]
 
 args = sys.argv[1:]
+exist = '--so-existentes' in args   # só diário e só ativos que já têm d.csv (repositório de dados da carteira real)
+if exist: args.remove('--so-existentes')
 if '--claude-logs' in args:
     args.remove('--claude-logs'); home = os.path.expanduser('~/.claude/projects')
     for p in glob.glob(f'{home}/**/*.jsonl', recursive=True):
@@ -41,6 +43,7 @@ for p in args:
     take(open(p, errors='ignore').read(), os.path.getmtime(p))
 
 for (sym, itv), lst in res.items():
+    if exist and (itv != '1D' or not os.path.exists(os.path.join(DATA_ROOT, sym.split(':')[-1].replace('.', '_'), 'd.csv'))): continue
     rows = {}
     tick = sym.split(':')[-1].replace('.', '_')
     old = os.path.join(DATA_ROOT, tick, {'1h': 'h1.csv', '15m': 'm15.csv'}.get(itv, 'd.csv'))

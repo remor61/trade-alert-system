@@ -161,39 +161,39 @@ if barstate.islast and onGap and filtro and showLines
 // ---------- quadro: pool atual, regras da estratégia e ordens do próximo pregão ----------
 var table tb = table.new(position.top_right, 3, 14, bgcolor = color.new(chart.bg_color, 10), border_width = 1, border_color = color.new(chart.fg_color, 85))
 fmtp(float x) => str.tostring(x, "#,##0.00")
-linha(int r, string t, color c = na, string sz = size.small, bool bold = false) =>
+linha(int r, string t, color c = na, string sz = size.normal, bool bold = false) =>
     tb.cell(0, r, t, text_color = na(c) ? chart.fg_color : c, text_size = sz, text_halign = text.align_left, text_formatting = bold ? text.format_bold : text.format_none)
     tb.merge_cells(0, r, 2, r)
 regra(int r, string g, string e, string s) =>
-    tb.cell(0, r, g, text_color = chart.fg_color, text_size = size.tiny, text_halign = text.align_left, text_formatting = text.format_bold)
-    tb.cell(1, r, e, text_color = chart.fg_color, text_size = size.tiny, text_halign = text.align_left)
-    tb.cell(2, r, s, text_color = chart.fg_color, text_size = size.tiny, text_halign = text.align_left)
+    tb.cell(0, r, g, text_color = chart.fg_color, text_size = size.small, text_halign = text.align_left, text_formatting = text.format_bold)
+    tb.cell(1, r, e, text_color = chart.fg_color, text_size = size.small, text_halign = text.align_left)
+    tb.cell(2, r, s, text_color = chart.fg_color, text_size = size.small, text_halign = text.align_left)
 if showTab and barstate.islast
     string lensTxt = na(lens) ? "" : " · LENS " + (lens == 1 ? "ALTA" : lens == 2 ? "ALTA SUAVE" : lens == -1 ? "BAIXA" : lens == -2 ? "BAIXA SUAVE" : lens == 0 ? "LATERAL" : "RUÍDO")
     linha(0, "Pool (" + ATUALIZADO + ")", bold = true)
-    linha(1, POOL_ATUAL, #3b6fd4, size.normal)
+    linha(1, POOL_ATUAL, #3b6fd4, size.large)
     linha(2, syminfo.ticker + ": " + (inPool ? "no pool" : "fora do pool") + lensTxt)
     if showRules
         linha(3, "Estratégia: SSI + Trap MM50 + Gap · risco 90 USD por trade", bold = true)
-        linha(4, "Filtro: no pool, MM50 subindo (vs. 4 pregões) e LENS fora de BAIXA,\ntudo no fechamento do candle do gatilho", sz = size.tiny)
+        linha(4, "Filtro: no pool, MM50 subindo (vs. 4 pregões) e LENS fora de BAIXA,\ntudo no fechamento do candle do gatilho", sz = size.small)
         regra(5, "Gatilho", "Entrada", "Stop")
         regra(6, "SSI", "sombra superior ≥ 50% e máx. + 0,01 acima da MME8;\ncompra stop máx. + 0,01 no pregão seguinte", "mínima − 14% da\namplitude do candle")
         regra(7, "Trap MM50", "mínima toca a MM50, fecha acima e fechou acima ontem;\ncompra stop máx. + 0,01 no pregão seguinte", "mínima − 14% da\namplitude do candle")
         regra(8, "Gap", "abre abaixo da mínima de ontem: compra stop na\nmínima de ontem + 0,01, só no dia", "entrada − 1%")
-        linha(9, "Saída: vende no fechamento quando o %K 14/3 fecha ≥ 95 (se o %K do dia antes\nda entrada era ≥ 70) ou ≥ 80 (se era menor). Conta a partir do dia seguinte\nà entrada. Limite de 260 pregões.", sz = size.tiny)
+        linha(9, "Saída: vende no fechamento quando o %K 14/3 fecha ≥ 95 (se o %K do dia antes\nda entrada era ≥ 70) ou ≥ 80 (se era menor). Conta a partir do dia seguinte\nà entrada. Limite de 260 pregões.", sz = size.small)
     linha(10, "Próximo pregão (" + syminfo.ticker + "):", bold = true)
     if not inPool
-        linha(11, "Sem ordem: fora do pool", sz = size.tiny)
+        linha(11, "Sem ordem: fora do pool", sz = size.small)
     else if not filtro
-        linha(11, "Sem ordem: fora do filtro (MM50 / LENS)", sz = size.tiny)
+        linha(11, "Sem ordem: fora do filtro (MM50 / LENS)", sz = size.small)
     else
         int r = 11
         if f.get(4)
-            linha(r, "SSI  compra stop " + fmtp(high + TK) + " · stop " + fmtp(st.get(4)), cSsi, size.tiny)
+            linha(r, "SSI  compra stop " + fmtp(high + TK) + " · stop " + fmtp(st.get(4)), cSsi, size.small)
             r += 1
         if f.get(5)
-            linha(r, "Trap MM50  compra stop " + fmtp(high + TK) + " · stop " + fmtp(st.get(5)), cTmm, size.tiny)
+            linha(r, "Trap MM50  compra stop " + fmtp(high + TK) + " · stop " + fmtp(st.get(5)), cTmm, size.small)
             r += 1
-        linha(r, "Gap  se abrir < " + fmtp(low) + ": compra stop " + fmtp(low + TK) + " · stop " + fmtp((low + TK) * 0.99), cGap, size.tiny)
+        linha(r, "Gap  se abrir < " + fmtp(low) + ": compra stop " + fmtp(low + TK) + " · stop " + fmtp((low + TK) * 0.99), cGap, size.small)
 
 alertcondition(first >= 0 and first < 6 and okHoje, "Campanhas: gatilho armado no filtro", "{{ticker}}: gatilho de compra armado (Campanhas)")

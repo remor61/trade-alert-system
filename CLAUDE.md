@@ -8,3 +8,4 @@
 - `data/` e `results/` não vão para o git.
 - Cada mudança de regra em um commit próprio, com o resultado (meses D) na mensagem.
 - Cunhas ainda estão em estudo: não adicionar à skill até o usuário pedir.
+- **Carteira real** (desde 14/12/2026): dados, posições e LENS ficam no repositório privado `remor61/trade-alert-dados`, clonado ao lado deste. Quando o usuário informar uma execução ("comprei 32 WMT a 126,55..."), registre com `scripts/nuvem.sh registra compra SYM QTD PRECO STOP GATILHO [data]` ou `registra venda SYM PRECO [data] [motivo]` e depois `scripts/nuvem.sh commit "registro: ..."`. Confirme os números com o usuário antes de gravar.
