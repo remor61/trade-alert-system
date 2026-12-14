@@ -418,17 +418,17 @@ Em D, o benchmark do pool quase não muda: o ganho vem de cortar os trades perde
 
 ### Setups do editor desde 12/12/2026 (escolhidos pelo usuário)
 
-Pool de 5 entre as 34 ações, banca 10k (retorno, DD):
+Pool de 5 entre as 34 ações, banca 10k (retorno, DD), com a quantidade pelo preço da ordem (refeito em 14/12/2026):
 
 | Setup | Saída | Risco | D | R | Período todo |
 |---|---|---|---|---|---|
-| SSI + Trap MM50 + Gap | `stoch95_14` | 90 | +483% (34%) | +329% (58%) | +825% (32%) |
-| Inside + Trap MM50 + Gap | `stoch95_8` | 80 | +499% (28%) | +310% (46%) | +808% (35%) |
-| Gap | `stoch95_8` | 80 | +276% (29%) | +350% (47%) | +714% (34%) |
+| SSI + Trap MM50 + Gap | `stoch95_14` | 90 | +487% (34%) | +340% (61%) | +825% (39%) |
+| Inside + Trap MM50 + Gap | `stoch95_8` | 80 | +488% (27%) | +290% (48%) | +809% (35%) |
+| Gap | `stoch95_8` | 80 | +276% (29%) | +352% (47%) | +716% (34%) |
 
 Benchmark do pool (soma dos meses): D 263%, R 241%, período todo 504%.
 
-Desde 14/12/2026 (escolha do usuário) a quantidade sai do preço e do stop da **ordem** (o gatilho, que o scan manda antes da abertura), mesmo quando a ação abre acima dele; antes saía do preço executado. O teto de caixa usa o mesmo preço. Em D: 487% (DD 34%), 488% (DD 27%) e 276% (DD 29%); o Gap sozinho não muda, porque só entra se abrir abaixo do gatilho. Benchmark do pool em D: 263%. As colunas R e período todo acima são da regra anterior. `CARTEIRA_QTD=executado` volta à regra antiga.
+Desde 14/12/2026 (escolha do usuário) a quantidade sai do preço e do stop da **ordem** (o gatilho, que o scan manda antes da abertura), mesmo quando a ação abre acima dele; antes saía do preço executado. O teto de caixa usa o mesmo preço. Em D: 487% (DD 34%), 488% (DD 27%) e 276% (DD 29%); o Gap sozinho não muda, porque só entra se abrir abaixo do gatilho. Benchmark do pool em D: 263%. `CARTEIRA_QTD=executado` volta à regra antiga. Com os dados de 14/12/2026, a regra antiga dava em R 326% (58%), 311% (46%) e 352% (47%), e no período todo 822% (37%), 809% (35%) e 716% (34%); a tabela acima tinha 329/310/350 e 825/808/714, com os dados de 12/12/2026.
 
 ## Carteira real (desde 14/12/2026)
 
