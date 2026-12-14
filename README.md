@@ -416,7 +416,19 @@ Os setups do editor, com 34 ações (retorno, DD):
 
 Em D, o benchmark do pool quase não muda: o ganho vem de cortar os trades perdedores dessas ações, não de um pool melhor. O DD sobe um pouco nos três primeiros setups. O melhor em D passa a ser Inside + Trap MM50 + Gap, `stoch95_8`, risco 140: 646% em D (DD 34%), 309% em R (DD 64%) e 1034% no período todo.
 
-### Setups do editor desde 12/12/2026 (escolhidos pelo usuário)
+### Setups do editor desde 14/12/2026 (escolhidos pelo usuário, banca de 5k)
+
+Pool de 5 entre as 34 ações, banca única de 5.000 USD, quantidade pelo preço da ordem (retorno em % de 5.000, DD):
+
+| Setup | Saída | Risco | D | R | Período todo |
+|---|---|---|---|---|---|
+| BVI + SSI + Trap MM50 + Gap | `stoch95_14` | 40 | +423% (27%) | +328% (56%) | +769% (32%) |
+| Inside + SSI + Gap | `sinal` | 70 | +309% (20%) | +291% (46%) | +664% (35%) |
+| Inside + Gap | `sinal` | 70 | +314% (22%) | +278% (46%) | +646% (32%) |
+
+Benchmark do pool: D 263%, R 241%, período todo 490% (desde 11/11/2011). Varredura completa com banca de 5k em `results/campanhas_carteira5k_risco_15anos_pool5_5m_sem4_qtdordem_5k*.xlsx`. A carteira real continua com SSI + Trap MM50 + Gap, risco 90, banca 10k.
+
+### Setups do editor de 12/12 a 14/12/2026 (escolhidos pelo usuário)
 
 Pool de 5 entre as 34 ações, banca 10k (retorno, DD), com a quantidade pelo preço da ordem (refeito em 14/12/2026):
 
