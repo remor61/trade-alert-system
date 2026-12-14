@@ -113,8 +113,10 @@ def qtd(px, st, livre):
     return q, q2
 
 # ---------- scan ----------
-def scan(momento):
-    agora = dt.datetime.now(NY); hoje = agora.date()
+def scan(momento, agora=None, quieto=False):
+    """devolve dict(pool, livre, ordens=[(sym, gatilho, preço, stop, qtd, qtd_caixa, condição, %K)], saidas=[sym], stops=[sym])"""
+    agora = agora or dt.datetime.now(NY); hoje = agora.date()
+    saidas, stops = [], []
     syms = PL.SYMS.split()
     D = {s: carrega_d(s) for s in syms}
     ult = max(df.date.iloc[-1] for df in D.values())
@@ -168,15 +170,16 @@ def scan(momento):
         txt += f'último {fmt(c)} ({100 * (c / p.entrada - 1):+.1f}%, {p.qtd * (c - p.entrada):+,.0f} USD); %K 14/3 {kk:.1f} (sai com ≥ {lv}).'
         if df.l.iloc[-1] <= p.stop and df.date.iloc[-1] > pd.Timestamp(p.data).date():
             txt += f' **A mínima ({fmt(df.l.iloc[-1])}) chegou no stop: confira se a ordem foi executada e registre a venda.**'
-            resumo.append(f'{p.sym}: stop atingido?')
+            resumo.append(f'{p.sym}: stop atingido?'); stops.append(p.sym)
         elif df.date.iloc[-1] > pd.Timestamp(p.data).date() and kk >= lv:
             if parcial and momento == 'fim':
                 txt += f' **Saída: %K em {kk:.1f}; se fechar perto de {fmt(c)}, vender no fechamento de hoje.**'
-                resumo.append(f'VENDER {p.sym} no fechamento')
+                resumo.append(f'VENDER {p.sym} no fechamento'); saidas.append(p.sym)
             elif not parcial:
                 txt += f' **Saída: %K fechou em {kk:.1f} ≥ {lv}. O backtest vende no fechamento; se não vendeu, vender na abertura.**'
-                resumo.append(f'{p.sym}: sinal de saída')
+                resumo.append(f'{p.sym}: sinal de saída'); saidas.append(p.sym)
         if bars >= C.MAXBARS - 5: txt += f' Saída por tempo em {C.MAXBARS - bars} pregões.'
+        if bars >= C.MAXBARS and p.sym not in saidas: saidas.append(p.sym)   # o backtest sai no fechamento do 260º pregão
         linhas.append(txt)
     # ordens de compra
     s_txt = 'amanhã' if not parcial and momento == 'pos' else 'hoje'
@@ -215,12 +218,28 @@ def scan(momento):
     if gaps: resumo.append(f'gap armado em {len(gaps)}')
     linhas.append('\n_Regras do backtest, não recomendação de investimento. Confira preços e quantidades antes de enviar as ordens._')
     txt = '\n'.join(linhas)
+    out = dict(pool=pool_f, livre=livre, ordens=ped, saidas=saidas, stops=stops, fech=fech)
+    if quieto: return out
     os.makedirs(os.path.join(RESULTS, 'alertas'), exist_ok=True)
     f = os.path.join(RESULTS, 'alertas', f'{agora:%Y-%m-%d_%H%M}_{momento}.md'); open(f, 'w').write(txt)
     print(txt); print(f'\narquivo: {f}')
     print('RESUMO: ' + (f'{momento} {agora:%d/%m %H:%M} NY — ' + ('; '.join(resumo) if resumo else 'sem novidades')))
     nome = {'pre': 'antes da abertura', 'fim': 'antes do fechamento', 'pos': 'depois do fechamento'}[momento]
     print(f'ASSUNTO: [{"AÇÃO" if resumo else "ok"}] Campanhas {agora:%d/%m} {nome}: ' + ('; '.join(resumo) if resumo else 'nada a fazer'))
+    return out
+
+def registra_compra(sym, q, px, st, g, data):
+    df = carrega_d(sym); i = int(np.searchsorted(df.date.values, pd.Timestamp(data).date())); k_ref = float(k14(df)[i - 1])
+    P = le(POS, PCOLS); assert sym not in set(P.sym), f'{sym} já tem posição aberta'
+    P = pd.concat([P, pd.DataFrame([[sym, g, data, px, st, q, round(k_ref, 2)]], columns=PCOLS)]); grava(P, POS)
+    return k_ref
+
+def registra_venda(sym, px, data, mot=''):
+    P, T = le(POS, PCOLS), le(TRD, TCOLS); p = P[P.sym == sym]; assert len(p), f'{sym} sem posição aberta'
+    p = p.iloc[0]; pnl = round(p.qtd * (px - p.entrada), 2)
+    T = pd.concat([T, pd.DataFrame([[p.sym, p.gatilho, p.data, p.entrada, p.stop, p.qtd, data, px, mot, pnl]], columns=TCOLS)])
+    grava(T, TRD); grava(P[P.sym != sym], POS)
+    return p, pnl
 
 def momento_padrao():
     t = dt.datetime.now(NY).time()
@@ -230,16 +249,11 @@ if __name__ == '__main__':
     a = sys.argv[1:]
     if a[:1] == ['compra']:
         sym, q, px, st, g = a[1].upper(), int(a[2]), float(a[3]), float(a[4]), a[5].lower(); data = a[6] if len(a) > 6 else str(dt.date.today())
-        df = carrega_d(sym); i = int(np.searchsorted(df.date.values, pd.Timestamp(data).date())); k_ref = float(k14(df)[i - 1])
-        P = le(POS, PCOLS); assert sym not in set(P.sym), f'{sym} já tem posição aberta'
-        P = pd.concat([P, pd.DataFrame([[sym, g, data, px, st, q, round(k_ref, 2)]], columns=PCOLS)]); grava(P, POS)
+        k_ref = registra_compra(sym, q, px, st, g, data)
         print(f'compra registrada: {sym} {q} x {px} stop {st} ({g}); %K 14/3 antes da entrada {k_ref:.1f} -> sai com >= {nivel_saida(k_ref)}')
     elif a[:1] == ['venda']:
         sym, px = a[1].upper(), float(a[2]); data = a[3] if len(a) > 3 else str(dt.date.today()); mot = a[4] if len(a) > 4 else ''
-        P, T = le(POS, PCOLS), le(TRD, TCOLS); p = P[P.sym == sym]; assert len(p), f'{sym} sem posição aberta'
-        p = p.iloc[0]; pnl = round(p.qtd * (px - p.entrada), 2)
-        T = pd.concat([T, pd.DataFrame([[p.sym, p.gatilho, p.data, p.entrada, p.stop, p.qtd, data, px, mot, pnl]], columns=TCOLS)])
-        grava(T, TRD); grava(P[P.sym != sym], POS); print(f'venda registrada: {sym} {p.qtd} x {px} -> {pnl:+,.2f} USD')
+        p, pnl = registra_venda(sym, px, data, mot); print(f'venda registrada: {sym} {p.qtd} x {px} -> {pnl:+,.2f} USD')
     elif a[:1] == ['faltando']:   # ações que precisam de get-ohlcv (sem histórico ou mais de 1 pregão atrás do AAPL)
         ref = carrega_d('AAPL').date.values; out = []
         for s in PL.SYMS.split():
