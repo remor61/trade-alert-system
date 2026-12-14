@@ -219,6 +219,8 @@ def scan(momento):
     f = os.path.join(RESULTS, 'alertas', f'{agora:%Y-%m-%d_%H%M}_{momento}.md'); open(f, 'w').write(txt)
     print(txt); print(f'\narquivo: {f}')
     print('RESUMO: ' + (f'{momento} {agora:%d/%m %H:%M} NY — ' + ('; '.join(resumo) if resumo else 'sem novidades')))
+    nome = {'pre': 'antes da abertura', 'fim': 'antes do fechamento', 'pos': 'depois do fechamento'}[momento]
+    print(f'ASSUNTO: [{"AÇÃO" if resumo else "ok"}] Campanhas {agora:%d/%m} {nome}: ' + ('; '.join(resumo) if resumo else 'nada a fazer'))
 
 def momento_padrao():
     t = dt.datetime.now(NY).time()
