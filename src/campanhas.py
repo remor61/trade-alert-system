@@ -195,7 +195,8 @@ def gap_stop(d, e, px):
     raise ValueError(GAP_STOP)
 
 def candidates(d, buys, kinds, start_date):
-    """entradas possíveis dos gatilhos em kinds, em ordem (barra, preço, gatilho): (e, px, i_kind, kind, s, stop, hk)"""
+    """entradas possíveis dos gatilhos em kinds, em ordem (barra, preço, gatilho): (e, px, i_kind, kind, s, stop, hk, ordem)
+    ordem = (preço da ordem, stop da ordem): o que o scan manda antes da abertura, usado para a quantidade"""
     o, h, l, c = d['o'], d['h'], d['l'], d['c']; n = len(c)
     dev = is_dev(d['date']) if MONTHS == 'D' else (~is_dev(d['date']) if MONTHS == 'R' else np.ones(n, bool))
     # candidatos: primeira barra da janela que atinge o gatilho
@@ -215,14 +216,15 @@ def candidates(d, buys, kinds, start_date):
                     if kind == 'gap' and not INTRA_ORDEM: st = px * 0.99 if GAP_STOP == 'pct1' else lsf - FIB * (px - lsf)
                 elif kind == 'gap' and GAP_STOP == 'intra': st = None   # sem 1h nesse dia: fora do teste
                 if st is not None and st == st and d['date'][e] >= start_date and dev[e] and d['trend'][e - 1] and st < px:
-                    cands.append((e, px, KINDS.index(kind), kind, s, st, hk))
+                    so = trig * 0.99 if kind == 'gap' and GAP_STOP == 'pct1' else (st if kind == 'gap' else stop)
+                    cands.append((e, px, KINDS.index(kind), kind, s, st, hk, (trig, so)))
                 break
     cands.sort()
     return cands
 
 def trade(d, cand, exit_kind, sells_by_bar):
     """simula uma entrada; None se o trade ainda está aberto no fim da série"""
-    e, px, _, kind, s, st, hk = cand
+    e, px, _, kind, s, st, hk = cand[:7]
     risk = px - st
     tg = {'topo': last_top_above(d, px, e) or px + 2 * risk, '2R': px + 2 * risk, '3R': px + 3 * risk}.get(exit_kind)
     if kind == 'gap' and GAP_STOP in ('fases', 'fech', 'meio'): x = sim_gap_fases(d, e, px, st, tg, exit_kind, sells_by_bar)

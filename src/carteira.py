@@ -8,6 +8,7 @@ Mesmos sinais, entradas, saídas e meses do backtest por ativo (src/campanhas.py
     desconhecida); entradas do mesmo dia em ativos diferentes seguem a ordem alfabética dos ativos;
   - uma posição por vez por ativo; trade ainda aberto no fim da série prende o caixa e não entra no resultado.
 Sizings: risco100 (o atual: risco mais perto de 100 USD dentro de 85–115) e risco50 (mais perto de 50 dentro de 40–60).
+Quantidade pelo preço e stop da ordem (o gatilho, como o scan manda), mesmo se a ação abre acima dele (CARTEIRA_QTD, abaixo).
 Roda as 127 combinações de gatilhos x todas as saídas e grava, por sizing, results/campanhas_carteira<banca>k_<sizing>_*.
 CARTEIRA_BANCA (padrão 10000) muda a banca; CARTEIRA_SIZING (ex.: risco100) roda só esse sizing. A posição máxima por
 trade continua a do sizing original (10.000 USD), qualquer que seja a banca. CARTEIRA_SEM_REDUCAO=1: se o caixa não paga
@@ -27,6 +28,9 @@ from planilha import formatar
 BANK = int(os.environ.get('CARTEIRA_BANCA', 10_000))
 SIZING = {'risco100': (100, 85, 115), 'risco50': (50, 40, 60)}
 if os.environ.get('CARTEIRA_SIZING'): SIZING = {k: SIZING[k] for k in os.environ['CARTEIRA_SIZING'].split(',')}
+# CARTEIRA_QTD=ordem (padrão desde 14/12/2026): quantidade e teto de caixa pelo preço e stop da ordem (o gatilho, como o
+# scan manda antes da abertura), mesmo que a ação abra acima dele; CARTEIRA_QTD=executado volta ao preço executado.
+QTD_ORDEM = os.environ.get('CARTEIRA_QTD', 'ordem') == 'ordem'
 NORED = os.environ.get('CARTEIRA_SEM_REDUCAO', '') not in ('', '0')
 BK = f'{BANK:,}'.replace(',', '.')
 SYMS = 'AAPL APP AVGO BRK.B GE IBKR ISRG LLY MA MNST MSFT NFLX NTRA NVDA WMT'
@@ -56,14 +60,15 @@ def prep(args):
         if not cands:
             for ex in C.EXITS: out[(kind, ex)] = []
             continue
-        px, st = np.array([c[1] for c in cands]), np.array([c[5] for c in cands])
+        if QTD_ORDEM: px, st = np.array([c[7][0] for c in cands]), np.array([c[7][1] for c in cands])
+        else: px, st = np.array([c[1] for c in cands]), np.array([c[5] for c in cands])
         q = {k: shares(px, st, *v).astype(int) for k, v in SIZING.items()}
         for ex in C.EXITS:
             L = []
             for i, cand in enumerate(cands):
                 t = C.trade(d, cand, ex, sells)
                 L.append((cand[0], cand[1], cand[2], cand[4], cand[5], None if t is None else t['xbar'],
-                          None if t is None else t['exit'], {k: int(q[k][i]) for k in SIZING}))
+                          None if t is None else t['exit'], {k: int(q[k][i]) for k in SIZING} | {'_px': float(px[i])}))
             out[(kind, ex)] = L
     return sym, start, d['date'], out
 
@@ -88,7 +93,7 @@ def carteira(combo, ex, sz, P=None):
         if PM is not None and P[a][0] not in PM.get(P[a][2][e - 1], ()): fora += 1; continue
         while opn and opn[0][0] < day:
             _, v, pl = heapq.heappop(opn); cash += v + pl
-        q = qd[sz]; mx = int(cash // px)
+        q = qd[sz]; mx = int(cash // qd['_px'])   # teto pelo mesmo preço usado na quantidade
         if mx < 1 or (NORED and q > mx): skip += 1; PERDIDOS.append((P[a][0], C.KINDS[ik], day, px, st, xp, q)); continue
         r = q > mx; q = min(q, mx); red += r
         sym, dates = P[a][0], P[a][2]

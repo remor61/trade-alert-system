@@ -23,7 +23,7 @@ REAL = os.environ.get('DATA_ROOT', os.path.join(os.path.dirname(here), 'data'))
 REAL_RES = os.environ.get('RESULTS', os.path.join(os.path.dirname(here), 'results'))
 COMBO, SAIDA, SZ = ('ssi', 'trapmm', 'gap'), 'stoch95_14', (90, 76.5, 103.5)
 
-QTD_EXEC = '--qtd-executado' in sys.argv   # abriu acima do gatilho: refaz a quantidade pelo preço da abertura
+QTD_EXEC = '--qtd-executado' in sys.argv   # abriu acima do gatilho: refaz a quantidade pelo preço da abertura (só bate com CARTEIRA_QTD=executado)
 MESES = sys.argv[sys.argv.index('--meses') + 1] if '--meses' in sys.argv else 'D'
 
 def backtest(desde):
