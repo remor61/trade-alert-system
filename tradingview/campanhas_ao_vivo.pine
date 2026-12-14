@@ -1,0 +1,168 @@
+//@version=6
+// Campanhas ao vivo: gatilhos de compra da estratégia (src/campanhas.py), o LENS e o pool de 5 ações (src/pool.py).
+// MÉDIAS E STOCH NÃO ESTÃO AQUI: use os indicadores do próprio TradingView.
+// O LENS e o pool são calculados em Python (o LENS é um pacote externo e o pool compara as 34 ações) e vêm embutidos
+// abaixo: src/indicador_tv.py troca o bloco DADOS e o scan depois do fechamento publica a versão nova.
+// Gatilhos (compra stop 0,01 USD acima do gatilho; stop com folga = mínima - 0,14 x amplitude do candle de referência):
+//   123, inside, trap (fundo de até 50 candles), BVI, SSI (sombra >= 50%), trap na MM50 e gap (entrada na mínima anterior
+//   + 0,01 no próprio candle do gap, stop 1% abaixo). Candle colorido = gatilho armado com o filtro da estratégia
+//   (MM50 subindo, LENS fora de baixa e ação no pool no fechamento); cinza claro = gatilho fora do filtro.
+// Faixa embaixo: LENS de cada dia (lido só com as velas até ele). Fundo azul: ação no pool no fechamento.
+indicator("Campanhas ao vivo", overlay = true, max_lines_count = 500, max_labels_count = 500, max_bars_back = 300)
+
+// ==== DADOS (gerado) ====
+string ATUALIZADO = ""
+string POOL_ATUAL = ""
+lensDe(string t) =>
+    switch t
+        => ""
+poolDe(string t) =>
+    switch t
+        => ""
+// ==== FIM DOS DADOS ====
+
+grpG = "Gatilhos de compra"
+on123  = input.bool(true, "123", group = grpG)
+onIn   = input.bool(true, "Inside bar", group = grpG)
+onTrap = input.bool(true, "Trap", group = grpG)
+onBvi  = input.bool(true, "Barra vermelha ignorada (BVI)", group = grpG)
+onSsi  = input.bool(true, "Sombra superior ignorada (SSI)", group = grpG)
+onTmm  = input.bool(true, "Trap na MM50", group = grpG)
+onGap  = input.bool(true, "Gap", group = grpG)
+grpV = "Visual"
+showOff   = input.bool(true, "Mostrar gatilhos fora do filtro (cinza)", group = grpV)
+showLines = input.bool(true, "Linha do preço de gatilho", group = grpV)
+showLens  = input.bool(true, "Faixa do LENS", group = grpV)
+showPool  = input.bool(true, "Fundo azul quando a ação está no pool", group = grpV)
+showTab   = input.bool(true, "Quadro com o pool atual", group = grpV)
+c123  = input.color(#2a78d6, "123", group = "Cores")
+cIn   = input.color(#eb6834, "Inside bar", group = "Cores")
+cTrap = input.color(#1baf7a, "Trap", group = "Cores")
+cBvi  = input.color(#eda100, "BVI", group = "Cores")
+cSsi  = input.color(#e87ba4, "SSI", group = "Cores")
+cTmm  = input.color(#008300, "Trap MM50", group = "Cores")
+cGap  = input.color(#6250d6, "Gap", group = "Cores")
+COLS = array.from(c123, cIn, cTrap, cBvi, cSsi, cTmm, cGap)
+NAMES = array.from("123", "Inside", "Trap", "BVI", "SSI", "Trap MM50", "Gap")
+ON = array.from(on123, onIn, onTrap, onBvi, onSsi, onTmm, onGap)
+FIB = 0.14
+TK = 0.01
+
+// ---------- LENS e pool embutidos ----------
+string lensStr = lensDe(syminfo.ticker)
+string poolStr = poolDe(syminfo.ticker)
+var array<int> lD = array.new<int>()
+var array<int> lE = array.new<int>()
+var array<int> pA = array.new<int>()
+var array<int> pB = array.new<int>()
+if barstate.isfirst
+    if lensStr != ""
+        for it in str.split(lensStr, ";")
+            parts = str.split(it, ":")
+            lD.push(int(str.tonumber(parts.get(0))))
+            lE.push(int(str.tonumber(parts.get(1))))
+    if poolStr != ""
+        for it in str.split(poolStr, ";")
+            parts = str.split(it, "-")
+            pA.push(int(str.tonumber(parts.get(0))))
+            pB.push(int(str.tonumber(parts.get(1))))
+int ymd = year * 10000 + month * 100 + dayofmonth
+var int li = -1
+while li + 1 < lD.size() and lD.get(li + 1) <= ymd
+    li += 1
+var int pi = 0
+while pi < pA.size() and pB.get(pi) < ymd
+    pi += 1
+int lens = li >= 0 ? lE.get(li) : na   // 99 = depois do último dia com leitura
+if lens == 99
+    lens := na
+bool inPool = pi < pA.size() and pA.get(pi) <= ymd and ymd <= pB.get(pi)
+
+color lensCol = switch lens
+    1 => #1e9e4a
+    2 => #8fd3a4
+    -1 => #d03b3b
+    -2 => #e8a0a0
+    0 => #e6b422
+    9 => #9b9a92
+    => na
+plotshape(showLens and not na(lens), "LENS", shape.square, location.bottom, lensCol, size = size.tiny)
+bgcolor(showPool and inPool ? color.new(#3b6fd4, 88) : na, title = "No pool")
+
+// ---------- filtro da estratégia no fechamento ----------
+float sma50 = ta.sma(close, 50)
+float ema8 = ta.ema(close, 8)
+bool filtro = sma50 > sma50[4] and not (lens == -1 or lens == -2) and inPool and not na(lens)
+
+// ---------- gatilhos formados neste candle (ordem para o próximo) ----------
+fb(float h, float l) => l - FIB * (h - l)
+array<bool> f = array.new_bool(7, false)
+array<float> st = array.new_float(7, na)
+if bar_index > 55
+    if low[1] < low[2] and low[1] < low
+        f.set(0, true)
+        st.set(0, fb(high[1], low[1]))
+    if high < high[1] and low > low[1]
+        f.set(1, true)
+        st.set(1, fb(high[1], low[1]))
+    float minBetween = low[1]
+    for r = 2 to 50
+        if na(low[r + 1])
+            break
+        if low[r] < low[r + 1] and low[r] < low[r - 1] and minBetween > low[r]
+            if low < low[r]
+                f.set(2, true)
+                st.set(2, fb(high, low))
+            break
+        minBetween := math.min(minBetween, low[r])
+    bool whites = close[1] > open[1] and close[2] > open[2] and close[3] > open[3]
+    if close < open and whites and high + TK > ema8
+        f.set(3, true)
+        st.set(3, fb(high, low))
+    float rng = high - low
+    if rng > 0 and high - math.max(open, close) >= 0.5 * rng and high + TK > ema8
+        f.set(4, true)
+        st.set(4, fb(high, low))
+    if low <= sma50 and close > sma50 and close[1] > sma50[1]
+        f.set(5, true)
+        st.set(5, fb(high, low))
+
+// candle colorido: primeiro gatilho ligado (no filtro = cor; fora = cinza)
+int first = -1
+string txt = ""
+for i = 0 to 5
+    if f.get(i) and ON.get(i)
+        if first < 0
+            first := i
+        txt += (txt == "" ? "" : "\n") + NAMES.get(i) + ": compra " + str.tostring(high + TK, format.mintick) + ", stop " + str.tostring(st.get(i), format.mintick)
+// gap neste candle (abriu abaixo da mínima de ontem e voltou a ela + 0,01): filtro do fechamento de ontem
+bool gapHit = onGap and bar_index > 55 and open < low[1] and high >= low[1] + TK
+if gapHit and first < 0
+    first := 6
+bool okHoje = filtro
+bool okOntem = filtro[1]
+color bc = first < 0 ? na : first == 6 ? (okOntem ? cGap : showOff ? color.new(color.gray, 60) : na) : okHoje ? COLS.get(first) : showOff ? color.new(color.gray, 60) : na
+barcolor(bc, title = "Gatilho")
+if first >= 0 and first < 6 and barstate.isconfirmed and (okHoje or showOff)
+    label.new(bar_index, low, NAMES.get(first), color = color.new(color.gray, 100), textcolor = okHoje ? COLS.get(first) : color.gray,
+         style = label.style_label_up, size = size.tiny, tooltip = txt + (okHoje ? "" : "\nfora do filtro (MM50, LENS ou pool)"))
+    if showLines and okHoje
+        line.new(bar_index, high + TK, bar_index + 1, high + TK, color = color.new(COLS.get(first), 20), style = line.style_dashed)
+if gapHit and (okOntem or showOff)
+    float gpx = low[1] + TK
+    label.new(bar_index, gpx, "Gap", color = color.new(color.gray, 100), textcolor = okOntem ? cGap : color.gray, style = label.style_label_left,
+         size = size.tiny, tooltip = "Gap: compra " + str.tostring(gpx, format.mintick) + ", stop " + str.tostring(gpx * 0.99, format.mintick) + (okOntem ? "" : "\nfora do filtro"))
+
+// ordem do gap para o próximo pregão (último candle): só vale se abrir abaixo da mínima de hoje
+if barstate.islast and onGap and filtro and showLines
+    line.new(bar_index, low + TK, bar_index + 1, low + TK, color = color.new(cGap, 40), style = line.style_dotted)
+
+// ---------- quadro: pool atual ----------
+var table tb = table.new(position.top_right, 1, 3, bgcolor = color.new(chart.bg_color, 10), border_width = 1, border_color = color.new(chart.fg_color, 85))
+if showTab and barstate.islast
+    tb.cell(0, 0, "Pool (" + ATUALIZADO + ")", text_color = chart.fg_color, text_size = size.small)
+    tb.cell(0, 1, POOL_ATUAL, text_color = #3b6fd4, text_size = size.normal)
+    tb.cell(0, 2, syminfo.ticker + ": " + (inPool ? "no pool" : "fora do pool") + (na(lens) ? "" : " · LENS " + (lens == 1 ? "ALTA" : lens == 2 ? "ALTA SUAVE" : lens == -1 ? "BAIXA" : lens == -2 ? "BAIXA SUAVE" : lens == 0 ? "LATERAL" : "RUÍDO")),
+         text_color = chart.fg_color, text_size = size.small)
+
+alertcondition(first >= 0 and first < 6 and okHoje, "Campanhas: gatilho armado no filtro", "{{ticker}}: gatilho de compra armado (Campanhas)")
