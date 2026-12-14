@@ -14,7 +14,8 @@ Posições reais: o usuário informa cada execução (o scan não assume nada).
   python src/alerta.py venda SYM PRECO [AAAA-MM-DD] [motivo]
   python src/alerta.py posicoes
 Arquivos em DATA_ROOT/carteira_real/ (fora do git): posicoes.csv (abertas) e trades.csv (encerradas).
-Relatório: results/alertas/<data>_<momento>.md e a última linha "RESUMO: ..." (uma linha, para a notificação).
+Relatório: results/alertas/<data>_<momento>.md, o e-mail em HTML ao lado (.html, src/email_alerta.py) e as linhas
+"RESUMO: ...", "HTML: <arquivo>" e "ASSUNTO: ..." (assunto curto do e-mail).
 uso: python src/alerta.py [--momento pre|fim|pos]"""
 import os, sys, datetime as dt
 os.environ.setdefault('MONTHS', 'ALL')   # ao vivo todos os meses valem; o split D/R é só para escolher regras
@@ -117,6 +118,7 @@ def scan(momento, agora=None, quieto=False):
     """devolve dict(pool, livre, ordens=[(sym, gatilho, preço, stop, qtd, qtd_caixa, condição, %K)], saidas=[sym], stops=[sym])"""
     agora = agora or dt.datetime.now(NY); hoje = agora.date()
     saidas, stops = [], []
+    pos_info, ord_info = [], []   # para o e-mail em HTML (src/email_alerta.py)
     syms = PL.SYMS.split()
     D = {s: carrega_d(s) for s in syms}
     ult = max(df.date.iloc[-1] for df in D.values())
@@ -179,6 +181,10 @@ def scan(momento, agora=None, quieto=False):
                 txt += f' **Saída: %K fechou em {kk:.1f} ≥ {lv}. O backtest vende no fechamento; se não vendeu, vender na abertura.**'
                 resumo.append(f'{p.sym}: sinal de saída'); saidas.append(p.sym)
         if bars >= C.MAXBARS - 5: txt += f' Saída por tempo em {C.MAXBARS - bars} pregões.'
+        al = 'stop' if p.sym in stops else ('vender' if p.sym in saidas and parcial else 'saida' if p.sym in saidas else None)
+        pos_info.append(dict(sym=p.sym, setup=NOME.get(p.gatilho, p.gatilho), qtd=int(p.qtd), entrada=float(p.entrada),
+                             stop=float(p.stop), data=str(p.data), ultimo=float(c), k=float(kk), nivel=lv, pregoes=bars,
+                             alerta=al, minima=float(df.l.iloc[-1])))
         if bars >= C.MAXBARS and p.sym not in saidas: saidas.append(p.sym)   # o backtest sai no fechamento do 260º pregão
         linhas.append(txt)
     # ordens de compra
@@ -205,12 +211,15 @@ def scan(momento, agora=None, quieto=False):
         txt += f'**{q} ações** (risco {q * (px - st):.0f} USD, posição {fmt(q * px)} USD)'
         if q2 < q: txt += f'; caixa livre só paga **{q2}**' if q2 >= 1 else '; **sem caixa para 1 ação**'
         txt += f'. Saída: %K 14/3 ≥ {lv} no fechamento (%K hoje {k:.1f}).'
+        hit = None
         if parcial and ult > fech:   # já tem candle do dia: foi atingida?
             row = D[sym][D[sym].date == ult].iloc[0]
             hit = row.h >= px and (kind != 'gap' or row.o < px - 0.01)
             txt += f' Hoje: máx. {fmt(row.h)}' + (' → **ordem atingida, registre a compra se executou**' if hit else ' (não atingida)')
             if hit: resumo.append(f'{sym} {NOME[kind]} atingida')
         linhas.append(txt)
+        ord_info.append(dict(sym=sym, setup=NOME[kind], gap=kind == 'gap', preco=px, stop=st, qtd=q, qtd_caixa=q2,
+                             condicao=cond, k=float(k), nivel=lv, atingida=hit))
     novos = [p for p in ped if p[1] != 'gap']
     if novos and not parcial: resumo.append('ordens: ' + ', '.join(f'{p[0]} {NOME[p[1]]} {fmt(p[2])} x{p[4]}' for p in novos))
     if len(ped) > 1: linhas.append('\nCaixa compartilhado: se mais de uma ordem executar, a segunda usa o caixa que sobrar (o backtest reduz a quantidade).')
@@ -224,8 +233,15 @@ def scan(momento, agora=None, quieto=False):
     f = os.path.join(RESULTS, 'alertas', f'{agora:%Y-%m-%d_%H%M}_{momento}.md'); open(f, 'w').write(txt)
     print(txt); print(f'\narquivo: {f}')
     print('RESUMO: ' + (f'{momento} {agora:%d/%m %H:%M} NY — ' + ('; '.join(resumo) if resumo else 'sem novidades')))
-    nome = {'pre': 'antes da abertura', 'fim': 'antes do fechamento', 'pos': 'depois do fechamento'}[momento]
-    print(f'ASSUNTO: [{"AÇÃO" if resumo else "ok"}] Campanhas {agora:%d/%m} {nome}: ' + ('; '.join(resumo) if resumo else 'nada a fazer'))
+    import email_alerta as EM
+    ctx = dict(momento=momento, agora=agora, ult=ult, fech=fech, parcial=parcial, atras=atras, pool=pool_f,
+               pool_ev=[(a, t, m) for _, a, t, m in evf] if not parcial else [],
+               pool_prov=sorted(PM[ult]) if parcial and ult in PM and sorted(PM[ult]) != pool_f else None,
+               banca=BANCA, realizado=float(T.pnl.astype(float).sum()) if len(T) else 0.0, livre=float(livre),
+               posicoes=pos_info, ordens=ord_info)
+    fh = f[:-3] + '.html'; open(fh, 'w').write(EM.html(ctx))
+    print(f'HTML: {fh}')
+    print('ASSUNTO: ' + EM.assunto(ctx))
     return out
 
 def registra_compra(sym, q, px, st, g, data):
