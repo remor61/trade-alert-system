@@ -71,6 +71,11 @@ INTRA_ORDEM = _MODE == '5m_gap'
 INTRA_PIOR = _MODE.endswith('_pior') and INTRA is not None
 FIB = float(os.environ.get('CAMP_FIB', '0.14'))   # folga do stop: mínima - FIB x amplitude do candle de referência
 GAP_STOP = os.environ.get('CAMP_GAP_STOP', 'pct1')   # padrão desde 06/12/2026 (antes 'atual')
+# CAMP_SSI=eden (em teste): SSI só no éden dos traders (MME8 subindo e fechamento acima da MME8)
+SSI_EDEN = os.environ.get('CAMP_SSI', '') == 'eden'
+# CAMP_GAP_FUNDO=minima (em teste): gap que abre mais de 1% abaixo da mínima anterior usa como stop a mínima do dia
+# conhecida até a entrada (pelo 5 min; sem 5 min: mínima do dia se o candle é de alta, abertura se é de baixa)
+GAP_FUNDO = os.environ.get('CAMP_GAP_FUNDO', '') == 'minima'
 FILTRO = os.environ.get('CAMP_FILTRO', 'mm50_lens')   # padrão desde 06/12/2026 (antes 'mm50')
 if GAP_STOP == 'intra' and INTRA is None: INTRA = 'h1.csv'   # 1h só para o gap
 GAP_INTRA_SO = GAP_STOP == 'intra' and _MODE == ''
@@ -159,7 +164,8 @@ def signals(d, side):
         if red and s >= NWHITE and all(c[s - j] > o[s - j] for j in range(1, NWHITE + 1)) and h[s] + tk(h[s]) > ema[s]:
             out.append(('bvi', s, h[s] + tk(h[s]), fb(s), nxt))
         rng = h[s] - l[s]
-        if rng > 0 and (h[s] - max(o[s], c[s])) >= SHADOW * rng and h[s] + tk(h[s]) > ema[s]:
+        if rng > 0 and (h[s] - max(o[s], c[s])) >= SHADOW * rng and h[s] + tk(h[s]) > ema[s] and \
+                (not SSI_EDEN or (ema[s] > ema[s - 1] and c[s] > ema[s])):
             out.append(('ssi', s, h[s] + tk(h[s]), fb(s), nxt))
         if not np.isnan(sma[s - 1]) and l[s] <= sma[s] < c[s] and c[s - 1] > sma[s - 1]:
             out.append(('trapmm', s, h[s] + tk(h[s]), fb(s), nxt))
@@ -215,8 +221,10 @@ def candidates(d, buys, kinds, start_date):
                     if not INTRA_ORDEM: px = px1
                     if kind == 'gap' and not INTRA_ORDEM: st = px * 0.99 if GAP_STOP == 'pct1' else lsf - FIB * (px - lsf)
                 elif kind == 'gap' and GAP_STOP == 'intra': st = None   # sem 1h nesse dia: fora do teste
+                fundo = kind == 'gap' and GAP_FUNDO and o[e] < 0.99 * l[s]   # abriu mais de 1% abaixo da mínima anterior
+                if fundo: st = lsf if (B is not None and r is not None) else (l[e] if c[e] >= o[e] else o[e])
                 if st is not None and st == st and d['date'][e] >= start_date and dev[e] and d['trend'][e - 1] and st < px:
-                    so = trig * 0.99 if kind == 'gap' and GAP_STOP == 'pct1' else (st if kind == 'gap' else stop)
+                    so = st if fundo else trig * 0.99 if kind == 'gap' and GAP_STOP == 'pct1' else (st if kind == 'gap' else stop)
                     cands.append((e, px, KINDS.index(kind), kind, s, st, hk, (trig, so)))
                 break
     cands.sort()
