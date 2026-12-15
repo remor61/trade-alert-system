@@ -1,8 +1,10 @@
 """E-mail do scan em HTML (src/alerta.py chama html() e assunto() com os dados do scan).
 Só HTML com estilos inline e tabelas, sem imagens nem CSS externo: é o que o Gmail mostra igual no celular e no computador.
+O conector do Gmail apaga "background:" e mantém "background-color:" e bgcolor (testado em 15/12/2026): use só esses dois.
+enxuga() encurta o HTML, porque quem envia é um agente que precisa copiá-lo inteiro.
 Assunto: [AÇÃO] quando há algo a fazer (ordens a enviar, venda, stop a conferir, compra a registrar); [ok] quando não há;
 [ERRO] quando faltam dados. Depois a etiqueta, o momento (Pré, Fim, Pós), a data e o resumo em poucas palavras."""
-import html as H
+import html as H, re
 
 AZUL_ESC, CINZA, CINZA_CL, FUNDO, BORDA = '#0f172a', '#64748b', '#94a3b8', '#f1f5f9', '#e2e8f0'
 VERDE, VERMELHO, AMBAR, AZUL, ROXO = '#16a34a', '#dc2626', '#d97706', '#2563eb', '#7c3aed'
@@ -42,7 +44,7 @@ def assunto(ctx):
 
 # ---------- peças ----------
 def selo(txt, cor, claro=False):
-    st = f'color:{cor};background:#ffffff;border:1px solid {cor}' if claro else f'color:#ffffff;background:{cor}'
+    st = f'color:{cor};background-color:#ffffff;border:1px solid {cor}' if claro else f'color:#ffffff;background-color:{cor}'
     return (f'<span style="{st};border-radius:4px;padding:2px 7px;font-size:11px;font-weight:700;'
             f'letter-spacing:.4px;white-space:nowrap">{e(txt)}</span>')
 
@@ -51,9 +53,9 @@ def barra(partes, altura=10):
     tds, tot = '', 0.0
     for fr, cor in partes:
         fr = max(0.0, min(1.0 - tot, fr))
-        if fr >= 0.003: tds += f'<td style="width:{100 * fr:.1f}%;background:{cor or BORDA};height:{altura}px;font-size:0;line-height:0">&nbsp;</td>'
+        if fr >= 0.003: tds += f'<td style="width:{100 * fr:.1f}%;background-color:{cor or BORDA};height:{altura}px;font-size:0;line-height:0">&nbsp;</td>'
         tot += fr
-    if tot < 0.995: tds += f'<td style="width:{100 * (1 - tot):.1f}%;background:{BORDA};height:{altura}px;font-size:0;line-height:0">&nbsp;</td>'
+    if tot < 0.995: tds += f'<td style="width:{100 * (1 - tot):.1f}%;background-color:{BORDA};height:{altura}px;font-size:0;line-height:0">&nbsp;</td>'
     return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
             f'style="border-collapse:separate;border-radius:5px;overflow:hidden"><tr>{tds}</tr></table>')
 
@@ -63,7 +65,7 @@ def secao(titulo, corpo, extra=''):
             f'margin-bottom:10px">{e(titulo)}{extra}</div>{corpo}</td></tr>')
 
 def cartao(corpo, borda=BORDA, fundo='#ffffff'):
-    return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{fundo};'
+    return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:{fundo};'
             f'border:1px solid {borda};border-radius:10px;margin-bottom:10px"><tr><td style="padding:12px 14px">{corpo}</td></tr></table>')
 
 # ---------- seções ----------
@@ -121,10 +123,10 @@ def _banca(ctx):
          + kpi('Caixa livre', f"{f0(ctx['livre'])}") + kpi('Realizado', f"{ctx['realizado']:+,.0f}", cr)
          + kpi('Em aberto', f"{aberto:+,.0f}", ca) + kpi('Banca', f0(banca)) + '</tr></table>')
     leg = ''.join(f'<span style="font-size:12px;color:{CINZA};margin-right:12px;white-space:nowrap">'
-                  f'<span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:{c}"></span> '
+                  f'<span style="display:inline-block;width:9px;height:9px;border-radius:2px;background-color:{c}"></span> '
                   f"{e(x['sym'])} {f0(x['qtd'] * x['entrada'])}</span>" for (fr, c), x in zip(partes, P))
     leg += (f'<span style="font-size:12px;color:{CINZA};white-space:nowrap"><span style="display:inline-block;width:9px;'
-            f'height:9px;border-radius:2px;background:{BORDA}"></span> caixa {f0(ctx["livre"])}</span>')
+            f'height:9px;border-radius:2px;background-color:{BORDA}"></span> caixa {f0(ctx["livre"])}</span>')
     return cartao(k + f'<div style="height:12px"></div>{barra(partes, 14)}<div style="margin-top:7px">{leg}</div>'
                   f'<div style="font-size:11px;color:{CINZA_CL};margin-top:6px">USD. Banca {f0(ctx["banca"])} + realizado; caixa = banca − posições pelo preço de entrada.</div>')
 
@@ -145,7 +147,7 @@ def _posicoes(ctx):
             cels += cx(f'venda stop {dia}', f2(v['preco']) if v['preco'] is not None else 'só o stop', VERMELHO if v['preco'] is not None else CINZA)
             cels += cx(f'se abrir acima de {f2(v["maxima"])}', f'venda stop {f2(v["gap"])}', '#0891b2')
         elif x['nivel'] is not None: cels += cx('venda stop de hoje', f2(x['nivel']), VERMELHO)
-        saida = (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px;background:{FUNDO};border-radius:6px"><tr>{cels}</tr></table>')
+        saida = (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px;background-color:{FUNDO};border-radius:6px"><tr>{cels}</tr></table>')
         alerta = {'stop': selo('STOP?', VERMELHO), 'vender': selo('VENDER HOJE', VERMELHO), 'saida': selo('SAIR', VERMELHO)}.get(x['alerta'], '')
         corpo = (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'
                  f'<td style="font-size:17px;font-weight:700;color:{AZUL_ESC}">{e(x["sym"])} '
@@ -177,7 +179,7 @@ def _ordens(ctx):
                  f'{selo(x["setup"], COR_SETUP.get(x["setup"], CINZA), True)}{st}{cond}{caixa}</td>'
                  f'<td align="right" style="vertical-align:top;white-space:nowrap">'
                  f'<div style="font-size:11px;color:{CINZA}">compra stop</div><div style="font-size:17px;font-weight:700;color:{VERDE}">{f2(x["preco"])}</div></td></tr></table>'
-                 f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;background:{FUNDO};border-radius:6px"><tr>'
+                 f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;background-color:{FUNDO};border-radius:6px"><tr>'
                  + ''.join(f'<td style="padding:6px 8px"><div style="font-size:10px;color:{CINZA};text-transform:uppercase;letter-spacing:.5px">{r}</div>'
                            f'<div style="font-size:14px;font-weight:700;color:{c}">{v}</div></td>'
                            for r, v, c in (('stop', f2(x['stop']), VERMELHO), ('qtd', f'{q}', AZUL_ESC),
@@ -204,13 +206,18 @@ def _pool(ctx):
                 f'{e(", ".join(ctx["pool_prov"]))}</div>')
     return cartao(chips + ev + prov)
 
+def enxuga(h):
+    h = h.replace(' role="presentation"', '').replace('#ffffff', '#fff')
+    h = re.sub(r'(#)([0-9a-f])\2([0-9a-f])\3([0-9a-f])\4(?=[;" ])', r'\1\2\3\4', h)
+    return h.replace('padding:0 8px 0 0;vertical-align:top', 'padding-right:8px').replace(';font-weight:700', ';font-weight:bold')
+
 def html(ctx):
     m = ctx['momento']; ag = ctx['agora']; tag = assunto(ctx)[1:].split(']')[0]
     cor_tag = {'AÇÃO': AMBAR, 'ok': VERDE, 'ERRO': VERMELHO}[tag]
     dados = f"dados até {ctx['ult']:%d/%m}" + (' (candle em formação)' if ctx['parcial'] else ' (fechado)')
-    topo = (f'<tr><td style="background:{AZUL_ESC};padding:20px 24px;border-radius:12px 12px 0 0">'
+    topo = (f'<tr><td bgcolor="{AZUL_ESC}" style="background-color:{AZUL_ESC};padding:20px 24px;border-radius:12px 12px 0 0">'
             f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'
-            f'<td><div style="margin-bottom:10px"><span style="background:{cor_tag};color:#ffffff;border-radius:6px;'
+            f'<td><div style="margin-bottom:10px"><span style="background-color:{cor_tag};color:#ffffff;border-radius:6px;'
             f'padding:4px 10px;font-size:12px;font-weight:700">{e(tag)}</span></div>'
             f'<div style="font-size:11px;color:{CINZA_CL};letter-spacing:2px;font-weight:700">CAMPANHAS · INSIDE + TRAP MM50 + GAP · RISCO 70</div>'
             f'<div style="font-size:22px;color:#ffffff;font-weight:700;margin-top:4px">{MOMENTO[m][1]}</div>'
@@ -228,8 +235,8 @@ def html(ctx):
               'Para registrar uma execução, escreva numa sessão do Claude Code (repositório trade-alert-system): '
               '<i>comprei QTD SYM a PRECO, stop STOP, gatilho inside|trapmm|gap</i> ou <i>vendi SYM a PRECO</i>.<br>'
               'Regras do backtest, não recomendação de investimento. Confira preços e quantidades antes de enviar as ordens.</td></tr>')
-    return (f'<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>'
-            f'<body style="margin:0;padding:0;background:{FUNDO}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
-            f'style="background:{FUNDO};{FONTE}"><tr><td align="center" style="padding:16px 8px">'
-            f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background:#ffffff;'
-            f'border-radius:12px;{FONTE}">{corpo}{rodape}</table></td></tr></table></body></html>')
+    return enxuga(f'<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>'
+            f'<body style="margin:0;padding:0;background-color:{FUNDO}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+            f'style="background-color:{FUNDO};{FONTE}"><tr><td align="center" style="padding:16px 8px">'
+            f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background-color:#ffffff;'
+            f'border-radius:12px">{corpo}{rodape}</table></td></tr></table></body></html>')
