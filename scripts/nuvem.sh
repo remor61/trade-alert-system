@@ -17,6 +17,6 @@ case "$1" in
   scan) $PY "$R/src/import_tv.py" --claude-logs --so-existentes > /dev/null; $PY "$R/src/import_batch.py" | tail -1; $PY "$R/src/alerta.py" --momento "$2" ;;
   indicador) $PY "$R/src/indicador_tv.py" ;;
   registra) shift; $PY "$R/src/alerta.py" "$@" ;;
-  commit) cd "$D"; git add -A; git -c user.name="Scan Campanhas" -c user.email="noreply@anthropic.com" commit -qm "$2" || echo "nada para commitar"; git push -q ;;
+  commit) cd "$D"; git add -A; git -c user.name="Scan Campanhas" -c user.email="noreply@anthropic.com" commit -qm "$2" || echo "nada para commitar"; git push -q origin HEAD:main ;;
   *) echo "uso: $0 faltando | scan pre|fim|pos | indicador | registra compra|venda ... | commit MSG"; exit 1 ;;
 esac
