@@ -23,7 +23,7 @@ Backtest e monitoramento do setup de compra em sobrevenda do **Slow Stochastic 8
 | `src/run_all.py` | Roda `bt_wedge.py` (que inclui `bt.py`) em todos os ativos em paralelo. |
 | `src/export_vis.py`, `vis/` | Página interativa com cunhas, sinais e trades de um ativo. |
 | `vis/campanhas_page.py` | Gráfico interativo da Campanhas para um ativo: candles, sinais coloridos por gatilho e trades de cada teste e saída (`python vis/campanhas_page.py MSFT --desde 2020-01-01` → `results/campanhas_MSFT.html`). |
-| `vis/campanhas_editor.py` | Editor interativo de trades da Campanhas (4 setups da carteira 10k com redução, desde 11/2011 — risco 70 BVI + SSI + Gap `stoch`, risco 60 SSI + Trap MM50 + Gap `stoch`, risco 70 123 + BVI + SSI + Trap MM50 + Gap `stoch`, risco 50 Inside + BVI + SSI + Gap `stoch95_8` —, com a quantidade da simulação, reduzidos marcados, benchmark por ativo, × 15 ativos, meses D; o painel mostra o Slow Stoch 14/3 ou 8/3 do setup e os níveis da saída): remover, adicionar ou mudar a saída de trades com recálculo na hora do ativo, do total e por ano (`python vis/campanhas_editor.py` → `results/campanhas_editor.html`). |
+| `vis/campanhas_editor.py` | Editor interativo de trades da Campanhas (os 4 setups da carteira de 5k com redução listados em "Setups do editor desde 14/12/2026", desde 11/2011, período todo, com a quantidade da simulação, reduzidos marcados e benchmark por ativo; o painel mostra o Slow Stoch 14/3 ou 8/3 do setup e os níveis da saída): remover, adicionar ou mudar a saída de trades com recálculo na hora do ativo, do total e por ano (`python vis/campanhas_editor.py` → `results/campanhas_editor.html`). |
 | `src/campanhas.py`, `src/sizing.py` | Estratégia **Campanhas** (independente do setup Slow Stoch): backtest por ativo de cada gatilho e de todos juntos, com as 14 saídas. `sizing.py` é o sizing comum às duas estratégias. |
 | `src/carteira.py` | Campanhas em carteira: uma banca única de 10.000 USD para todos os ativos, sem alavancagem, com os sizings de risco 100 (85–115) e 50 (40–60); 127 combinações × 14 saídas (`results/campanhas_carteira10k_<sizing>_*`). |
 | `src/varredura_risco.py` | Varredura do risco por trade (30–200 USD) na carteira com redução, bancas de 10k, 15k e 20k: CSV de tudo e uma planilha por banca (`results/campanhas_carteira<banca>k_risco_<nome>.xlsx`), com benchmark (`python src/varredura_risco.py --desde 2011-11-11 --nome 15anos`). |
@@ -423,6 +423,7 @@ Pool de 5 entre as 34 ações, banca única de 5.000 USD, quantidade pelo preço
 | Setup | Saída | Risco | D | R | Período todo |
 |---|---|---|---|---|---|
 | BVI + SSI + Trap MM50 + Gap | `stoch95_14` | 40 | +423% (27%) | +328% (56%) | +769% (32%) |
+| Inside + Trap MM50 + Gap (entrou em 15/12/2026) | `sinal` | 70 | +347% (24%) | +275% (52%) | +679% (35%) |
 | Inside + SSI + Gap | `sinal` | 70 | +309% (20%) | +291% (46%) | +664% (35%) |
 | Inside + Gap | `sinal` | 70 | +314% (22%) | +278% (46%) | +646% (32%) |
 
