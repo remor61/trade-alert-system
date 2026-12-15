@@ -9,7 +9,7 @@ VERDE, VERMELHO, AMBAR, AZUL, ROXO = '#16a34a', '#dc2626', '#d97706', '#2563eb',
 FONTE = "font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
 MOMENTO = {'pre': ('Pré', 'Antes da abertura'), 'fim': ('Fim', 'Antes do fechamento'), 'pos': ('Pós', 'Depois do fechamento')}
 DIA = 'seg ter qua qui sex sáb dom'.split()
-COR_SETUP = {'BVI': AMBAR, 'SSI': ROXO, 'Trap MM50': AZUL, 'Gap': '#0891b2'}
+COR_SETUP = {'Inside': AMBAR, 'Trap MM50': AZUL, 'Gap': '#0891b2'}
 
 def f2(x): return f'{x:,.2f}'
 def f0(x): return f'{x:,.0f}'
@@ -24,6 +24,8 @@ def _partes(ctx):
     for x in P:
         if x['alerta'] == 'vender': p.append(f"vender {x['sym']}")
         elif x['alerta'] == 'saida': p.append(f"sair {x['sym']}")
+    vs = [x['sym'] for x in P if x['venda'] and x['venda']['preco'] is not None]
+    if vs: p.append('venda stop ' + ', '.join(vs))
     reg = [x['sym'] for x in O if x['atingida']]
     if reg: p.append('registrar ' + ', '.join(dict.fromkeys(reg)))
     if not ctx['parcial']:   # pre e pos: ordens a enviar (no fim as ordens já são as de hoje)
@@ -65,19 +67,30 @@ def cartao(corpo, borda=BORDA, fundo='#ffffff'):
             f'border:1px solid {borda};border-radius:10px;margin-bottom:10px"><tr><td style="padding:12px 14px">{corpo}</td></tr></table>')
 
 # ---------- seções ----------
+def _porque(x):
+    if x['nivel'] is not None and x['abertura'] <= x['nivel']:
+        return f"(abriu em {f2(x['abertura'])}, abaixo {'do stop' if x['por'] == 'stop' else 'da venda stop por sinal'} de {f2(x['nivel'])})."
+    return '(260 pregões: saída por tempo).'
+
 def _acoes(ctx):
     P, O, m = ctx['posicoes'], ctx['ordens'], ctx['momento']
     L = []
     for x in P:
         if x['alerta'] == 'stop':
-            L.append((selo('STOP?', VERMELHO), f"<b>{e(x['sym'])}</b>: a mínima ({f2(x['minima'])}) chegou no stop ({f2(x['stop'])}). "
+            L.append((selo('STOP?', VERMELHO), f"<b>{e(x['sym'])}</b>: a mínima ({f2(x['minima'])}) chegou {'no stop' if x['por'] == 'stop' else 'na venda stop por sinal'} ({f2(x['nivel'])}). "
                       'Confira se a ordem executou e registre a venda.'))
         elif x['alerta'] == 'vender':
             L.append((selo('VENDER', VERMELHO), f"<b>{e(x['sym'])}</b> no fechamento de hoje, {x['qtd']} ações "
-                      f"(%K {x['k']:.1f} ≥ {x['nivel']})."))
+                      + _porque(x)))
         elif x['alerta'] == 'saida':
-            L.append((selo('SAIR', VERMELHO), f"<b>{e(x['sym'])}</b>: %K fechou em {x['k']:.1f} ≥ {x['nivel']}. "
+            L.append((selo('SAIR', VERMELHO), f"<b>{e(x['sym'])}</b> {_porque(x)} "
                       'O backtest vende no fechamento; se não vendeu, venda na abertura.'))
+    quando_v = 'amanhã' if m == 'pos' else 'hoje'
+    for x in P:
+        v = x['venda']
+        if v and v['preco'] is not None:
+            L.append((selo('VENDA STOP', VERMELHO), f"<b>{e(x['sym'])}</b>: venda stop {f2(v['preco'])} só para {quando_v}, {x['qtd']} "
+                      f"{'ação' if x['qtd'] == 1 else 'ações'} (sinal: {e(', '.join(v['sinais']))})."))
     for x in O:
         if x['atingida']:
             L.append((selo('REGISTRAR', AMBAR), f"<b>{e(x['sym'])}</b> {e(x['setup'])}: a ordem de {f2(x['preco'])} foi atingida hoje. "
@@ -125,9 +138,14 @@ def _posicoes(ctx):
         # régua de -1R (stop) a +4R
         fr = (max(-1, min(4, R)) + 1) / 5
         regua = barra([(fr, cor)], 8)
-        kc = VERMELHO if x['k'] >= x['nivel'] else AMBAR if x['k'] >= x['nivel'] - 15 else VERDE
-        kf, nf = x['k'] / 100, x['nivel'] / 100
-        gauge = barra([(kf, kc), (nf - kf - 0.006, None), (0.006, AZUL_ESC)] if kf < nf - 0.006 else [(kf, kc)], 8)
+        v = x['venda']; cx = lambda rot, val, cor: (f'<td style="padding:6px 8px;vertical-align:top"><div style="font-size:10px;color:{CINZA};text-transform:uppercase;'
+            f'letter-spacing:.5px">{rot}</div><div style="font-size:14px;font-weight:700;color:{cor}">{val}</div></td>')
+        dia = 'amanhã' if ctx['momento'] == 'pos' else 'hoje'; cels = cx('stop', f2(x['stop']), VERMELHO)
+        if v:
+            cels += cx(f'venda stop {dia}', f2(v['preco']) if v['preco'] is not None else 'só o stop', VERMELHO if v['preco'] is not None else CINZA)
+            cels += cx(f'se abrir acima de {f2(v["maxima"])}', f'venda stop {f2(v["gap"])}', '#0891b2')
+        elif x['nivel'] is not None: cels += cx('venda stop de hoje', f2(x['nivel']), VERMELHO)
+        saida = (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px;background:{FUNDO};border-radius:6px"><tr>{cels}</tr></table>')
         alerta = {'stop': selo('STOP?', VERMELHO), 'vender': selo('VENDER HOJE', VERMELHO), 'saida': selo('SAIR', VERMELHO)}.get(x['alerta'], '')
         corpo = (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'
                  f'<td style="font-size:17px;font-weight:700;color:{AZUL_ESC}">{e(x["sym"])} '
@@ -138,8 +156,7 @@ def _posicoes(ctx):
                  f'<td align="right" style="font-size:12px;color:{CINZA}">último {f2(x["ultimo"])} ({100 * (x["ultimo"] / x["entrada"] - 1):+.1f}%)</td></tr></table>'
                  f'<div style="font-size:11px;color:{CINZA};margin:10px 0 3px">Resultado em R: <b style="color:{cor}">{R:+.1f}R</b> '
                  f'<span style="color:{CINZA_CL}">(régua do stop, −1R, até +4R)</span></div>{regua}'
-                 f'<div style="font-size:11px;color:{CINZA};margin:9px 0 3px">%K 14/3: <b style="color:{kc}">{x["k"]:.1f}</b> '
-                 f'<span style="color:{CINZA_CL}">· sai no fechamento com ≥ {x["nivel"]} (traço)</span></div>{gauge}')
+                 + saida)
         out += cartao(corpo, VERMELHO if x['alerta'] else BORDA)
     return out
 
@@ -195,7 +212,7 @@ def html(ctx):
             f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'
             f'<td><div style="margin-bottom:10px"><span style="background:{cor_tag};color:#ffffff;border-radius:6px;'
             f'padding:4px 10px;font-size:12px;font-weight:700">{e(tag)}</span></div>'
-            f'<div style="font-size:11px;color:{CINZA_CL};letter-spacing:2px;font-weight:700">CAMPANHAS · BVI + SSI + TRAP MM50 + GAP · RISCO 40</div>'
+            f'<div style="font-size:11px;color:{CINZA_CL};letter-spacing:2px;font-weight:700">CAMPANHAS · INSIDE + TRAP MM50 + GAP · RISCO 70</div>'
             f'<div style="font-size:22px;color:#ffffff;font-weight:700;margin-top:4px">{MOMENTO[m][1]}</div>'
             f'<div style="font-size:13px;color:{CINZA_CL};margin-top:3px">{DIA[ag.weekday()]} {ag:%d/%m/%Y} · {ag:%H:%M} Nova York · {dados}</div></td>'
             f'</tr></table></td></tr>')
@@ -209,7 +226,7 @@ def html(ctx):
              + secao(f"Pool no fechamento de {ctx['fech']:%d/%m}", _pool(ctx)))
     rodape = (f'<tr><td style="padding:18px 24px 22px 24px;font-size:11px;color:{CINZA};line-height:1.5">'
               'Para registrar uma execução, escreva numa sessão do Claude Code (repositório trade-alert-system): '
-              '<i>comprei QTD SYM a PRECO, stop STOP, gatilho bvi|ssi|trapmm|gap</i> ou <i>vendi SYM a PRECO</i>.<br>'
+              '<i>comprei QTD SYM a PRECO, stop STOP, gatilho inside|trapmm|gap</i> ou <i>vendi SYM a PRECO</i>.<br>'
               'Regras do backtest, não recomendação de investimento. Confira preços e quantidades antes de enviar as ordens.</td></tr>')
     return (f'<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>'
             f'<body style="margin:0;padding:0;background:{FUNDO}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
