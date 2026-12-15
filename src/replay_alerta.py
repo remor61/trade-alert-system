@@ -5,10 +5,11 @@ aquele dia e simula o usuário seguindo o scan:
   1. no pregão t executa as ordens do scan de t-1: compra stop atingida (máxima >= gatilho; gap só se abrir abaixo da
      mínima de t-1), preço = max(abertura, gatilho), quantidade = a do scan limitada pelo caixa (alerta.caixa) na hora;
      entre ações, a ordem da lista do pool; na mesma ação, a de menor preço; registra com alerta.registra_compra;
-  2. stops (corretora; as vendas do dia são registradas depois das compras do dia, então o caixa delas só vale amanhã,
+  2. stops e vendas stop por sinal do scan de t-1 (corretora; as vendas do dia são registradas depois das compras do dia, então o caixa delas só vale amanhã,
      como no backtest): no dia da entrada, a convenção do backtest (src/campanhas.sim: diário; gap com a ordem das barras
-     de 5 min da IBKR); depois, abertura <= stop sai no fechamento, mínima <= stop sai no stop (como campanhas.sim_after);
-  3. roda o scan de t: vende no fechamento de t as posições com sinal de saída (%K 14/3 >= 95/80, ou 260 pregões), roda o
+     de 5 min da IBKR); depois, vale o mais alto entre o stop, a venda stop do scan e, se abrir
+     acima da máxima da véspera, a do gap: abertura <= preço sai no fechamento, mínima <= preço sai nele (como campanhas.sim_after);
+  3. roda o scan de t: vende no fechamento de t as posições com 260 pregões, roda o
      scan de novo se vendeu (a ação fica livre para ordens novas) e guarda as ordens para t+1.
 Meses (--meses, padrão D): D só aceita entradas nos meses D; ALL em todos (é só um teste do código, não serve para
 escolher regras). O backtest roda em outro processo (MONTHS igual, os mesmos gatilhos, saída, sizing e banca de
@@ -77,11 +78,11 @@ def main():
             f = full[s]; f[f.date <= t].drop(columns='date').to_csv(os.path.join(TD, s.replace('.', '_'), 'd.csv'), index=False)
     # scan do pregão anterior ao início (só ordens)
     t0 = max(d for d in full['AAPL'].date if d < dias[0])
-    escreve(t0); ordens = A.scan('pos', agora=dt.datetime.combine(t0, dt.time(16, 30), A.NY), quieto=True)['ordens']
+    escreve(t0); ordens = A.scan('pos', agora=dt.datetime.combine(t0, dt.time(16, 30), A.NY), quieto=True)['ordens']; vendas = {}
     for n, t in enumerate(dias):
         # 1. ordens do scan de ontem
         hits = {}
-        for sym, kind, px, st, q, q2, cond, k in ordens:
+        for sym, kind, px, st, q, q2, cond in ordens:
             if sym in abertas or not dev(t): continue
             d = D[sym]; e = ix[sym].get(t)
             if e is None: continue
@@ -108,17 +109,19 @@ def main():
         for sym, (e, st, _) in list(abertas.items()):
             d = D[sym]; j = ix[sym].get(t)
             if j is None or j <= e: continue
-            if d['o'][j] <= st: A.registra_venda(sym, float(d['c'][j]), str(t), 'stop (abriu abaixo)'); abertas.pop(sym)
-            elif d['l'][j] <= st: A.registra_venda(sym, float(st), str(t), 'stop'); abertas.pop(sym)
+            g, hi, g_gap = vendas[sym]   # ordem de venda do scan de t-1
+            down = max([st] + ([g] if g is not None else []) + ([g_gap] if d['o'][j] > hi else [])); mot = 'stop' if down == st else 'sinal'
+            if d['o'][j] <= down: A.registra_venda(sym, float(d['c'][j]), str(t), mot + ' (abriu abaixo)'); abertas.pop(sym)
+            elif d['l'][j] <= down: A.registra_venda(sym, float(down), str(t), mot); abertas.pop(sym)
         # 3. scan depois do fechamento
         escreve(t)
         R = A.scan('pos', agora=dt.datetime.combine(t, dt.time(16, 30), A.NY), quieto=True)
         vendeu = False
         for sym in R['saidas']:
-            if sym in abertas: A.registra_venda(sym, float(D[sym]['c'][ix[sym][t]]), str(t), 'sinal'); abertas.pop(sym); vendeu = True
+            if sym in abertas: A.registra_venda(sym, float(D[sym]['c'][ix[sym][t]]), str(t), 'tempo'); abertas.pop(sym); vendeu = True
         if vendeu:   # o usuário vende no fechamento (scan 'fim') e o scan depois do fechamento já vê a ação livre
             R = A.scan('pos', agora=dt.datetime.combine(t, dt.time(16, 30), A.NY), quieto=True)
-        ordens = R['ordens']
+        ordens, vendas = R['ordens'], R['vendas']
         if n % 20 == 0: print(f'{t} caixa {R["livre"]:,.0f} abertas {sorted(abertas)} pool {R["pool"]}', flush=True)
     T = A.le(A.TRD, A.TCOLS); P = A.le(A.POS, A.PCOLS)
     T.to_csv(os.path.join(REAL_RES, 'replay_alerta_trades.csv'), index=False)

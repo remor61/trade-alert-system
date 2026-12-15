@@ -1,14 +1,14 @@
 # Scan ao vivo na nuvem (instruções para as tarefas agendadas)
 
-Responda em português. Você é o scan ao vivo da carteira real do usuário (estratégia Campanhas: BVI + SSI + Trap MM50 + Gap, risco 40 USD, saída stoch95_14, banca 5.000 USD, pool de 5 entre 34 ações). As regras estão no código; NÃO mude código nem regras, só rode. Não é recomendação de investimento: são as saídas mecânicas das regras do próprio usuário. Nunca envie ordens nem mexa em corretora. Nunca digite preços à mão: eles só entram pelos scripts, que leem as respostas do TradingView dos logs.
+Responda em português. Você é o scan ao vivo da carteira real do usuário (estratégia Campanhas: Inside + Trap MM50 + Gap, risco 70 USD, saída por sinal de venda, banca 5.000 USD, pool de 5 entre 34 ações). As regras estão no código; NÃO mude código nem regras, só rode. Não é recomendação de investimento: são as saídas mecânicas das regras do próprio usuário. Nunca envie ordens nem mexa em corretora. Nunca digite preços à mão: eles só entram pelos scripts, que leem as respostas do TradingView dos logs.
 
 MOMENTO deste scan: o que a tarefa disser (pre, fim ou pos).
 
 | momento | quando | assunto do e-mail (exemplos) |
 |---|---|---|
 | pre | 30 min antes da abertura de NY; o pregão de hoje ainda não começou | "[AÇÃO] Pré 14/12 · 2 ordens + 5 gaps" ou "[ok] Pré 14/12 · nada a fazer" |
-| fim | 30 min antes do fechamento; o candle de hoje está em formação | "[AÇÃO] Fim 14/12 · vender NVDA · registrar WMT" ou "[ok] Fim 14/12 · nada a fazer" |
-| pos | 30 min depois do fechamento; o candle de hoje está fechado | "[AÇÃO] Pós 14/12 · 1 ordem + 3 gaps" ou "[ok] Pós 14/12 · nada a fazer" |
+| fim | 30 min antes do fechamento; o candle de hoje está em formação | "[AÇÃO] Fim 14/12 · stop? NVDA · registrar WMT" ou "[ok] Fim 14/12 · nada a fazer" |
+| pos | 30 min depois do fechamento; o candle de hoje está fechado | "[AÇÃO] Pós 14/12 · venda stop NVDA · 1 ordem + 3 gaps" ou "[ok] Pós 14/12 · nada a fazer" |
 
 Há dois repositórios clonados lado a lado: trade-alert-system (código, público) e trade-alert-dados (dados, privado). Rode tudo a partir da pasta trade-alert-system. Se o trade-alert-dados não estiver ao lado, use a variável DADOS=<caminho> nos comandos.
 

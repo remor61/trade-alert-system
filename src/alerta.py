@@ -1,16 +1,21 @@
-"""Scan ao vivo da carteira real (desde 14/12/2026): BVI + SSI + Trap MM50 + Gap, saída stoch95_14, risco 40 USD (34–46),
-banca de 5.000 USD (até 14/12/2026 de manhã: SSI + Trap MM50 + Gap, risco 90, banca 10.000), pool de 5 entre as 34 ações de src/pool.py, filtro MM50 + LENS fora de baixa. Mesmas regras do backtest
+"""Scan ao vivo da carteira real (desde 14/12/2026): Inside + Trap MM50 + Gap, saída por sinal de venda, risco 70 USD (59,5–80,5),
+banca de 5.000 USD (só em 14/12/2026: BVI + SSI + Trap MM50 + Gap, risco 40, saída stoch95_14), pool de 5 entre as 34 ações de src/pool.py, filtro MM50 + LENS fora de baixa. Mesmas regras do backtest
 (src/campanhas.py, src/carteira.py); só os dados mudam: todos os meses valem (MONTHS=ALL).
 
 Momentos (horário de Nova York; o padrão vem do relógio):
   pre  antes da abertura: pool do último fechamento, ordens de compra do dia (stop 0,01 acima do gatilho) com sizing,
-       ordem condicional do gap, stops e alvos de saída das posições abertas.
-  fim  meia hora antes do fechamento: candle do dia ainda em formação. Ordens que já foram atingidas hoje, posições
-       com sinal de saída se fechar perto do preço atual (vender no fechamento) e o pool provisório.
-  pos  depois do fechamento: pool atualizado com o fechamento do dia e as ordens de amanhã.
+       ordem condicional do gap, stop e venda stop do dia (saída por sinal) das posições abertas.
+  fim  meia hora antes do fechamento: candle do dia ainda em formação. Ordens de compra e de venda que já foram
+       atingidas hoje, posições a vender no fechamento (abriu abaixo da venda stop) e o pool provisório.
+  pos  depois do fechamento: pool atualizado com o fechamento do dia e as ordens de compra e de venda de amanhã.
+
+Saída por sinal (campanhas.sim_after): qualquer gatilho de venda espelhado (os 7 de campanhas.py) formado num candle desde
+o da entrada vira uma venda stop 0,01 abaixo da mínima desse candle, válida só no pregão seguinte (no trap, dois). Gap de
+alta: se abrir acima da máxima da véspera, a venda stop sobe para essa máxima - 0,01. Vale a mais alta entre elas e o stop.
+Se a ação abre no preço da venda stop ou abaixo, o backtest vende no fechamento desse pregão.
 
 Posições reais: o usuário informa cada execução (o scan não assume nada).
-  python src/alerta.py compra SYM QTD PRECO STOP GATILHO [AAAA-MM-DD]   (GATILHO: bvi, ssi, trapmm ou gap)
+  python src/alerta.py compra SYM QTD PRECO STOP GATILHO [AAAA-MM-DD]   (GATILHO: inside, trapmm ou gap)
   python src/alerta.py venda SYM PRECO [AAAA-MM-DD] [motivo]
   python src/alerta.py posicoes
 Arquivos em DATA_ROOT/carteira_real/ (fora do git): posicoes.csv (abertas) e trades.csv (encerradas).
@@ -30,14 +35,14 @@ from sizing import shares
 
 NY = ZoneInfo('America/New_York')
 NYSE = set('CAT GE LLY MA IBM JPM BRK.B V NET'.split())   # as outras 25 são da NASDAQ (símbolos do TradingView)
-KINDS = ('bvi', 'ssi', 'trapmm', 'gap')
-NOME = {'bvi': 'BVI', 'ssi': 'SSI', 'trapmm': 'Trap MM50', 'gap': 'Gap'}
-SAIDA, RISCO, RLO, RHI = 'stoch95_14', 40, 34, 46
+KINDS = ('inside', 'trapmm', 'gap')
+NOME = {'123': '123', 'inside': 'Inside', 'trap': 'Trap', 'bvi': 'BVI', 'ssi': 'SSI', 'trapmm': 'Trap MM50', 'gap': 'Gap'}
+SAIDA, RISCO, RLO, RHI = 'sinal', 70, 59.5, 80.5
 BANCA, POS_MAX = 5_000, 10_000   # posição máxima por trade: 10.000 USD, como no backtest (o caixa limita antes)
 INICIO = dt.date(2026, 12, 14)
 DIR = os.path.join(DATA_ROOT, 'carteira_real')
 POS, TRD = os.path.join(DIR, 'posicoes.csv'), os.path.join(DIR, 'trades.csv')
-PCOLS = ['sym', 'gatilho', 'data', 'entrada', 'stop', 'qtd', 'k_ref']
+PCOLS = ['sym', 'gatilho', 'data', 'entrada', 'stop', 'qtd']
 TCOLS = ['sym', 'gatilho', 'data', 'entrada', 'stop', 'qtd', 'data_saida', 'saida', 'motivo', 'pnl']
 
 def le(f, cols):
@@ -92,11 +97,22 @@ def instala_lens(extra):
     LE.carrega = carrega; PL.carrega = carrega
 
 # ---------- regras ----------
-def k14(df):
-    ll, hh = df.l.rolling(14).min(), df.h.rolling(14).max()
-    return (100 * (df.c - ll) / (hh - ll)).rolling(3).mean().values
+def venda_stop(d, e, s):
+    """saída por sinal no pregão seguinte a s (candle fechado) de uma posição comprada no pregão e:
+    (preço da venda stop | None, [gatilhos], máxima de s, preço se abrir acima dessa máxima)"""
+    h, l = d['h'], d['l']; px = []
+    for kind, s0, g, _, win in C.signals(d, -1):
+        if s0 < e or kind == 'gap': continue
+        if s0 == s or (kind == 'trap' and s0 == s - 1 and l[s] >= l[s0] and h[s] <= h[s0]): px.append((g, kind))
+    g = max(px)[0] if px else None
+    return g, [NOME[k] for k in C.KINDS if (g, k) in px], h[s], h[s] - 0.01
 
-def nivel_saida(k_ref): return 95 if k_ref >= 70 else 80
+def nivel_venda(d, e, j, st):
+    """venda que valeu no pregão j > e: (preço, 'stop' | 'sinal')"""
+    corte = {k: d[k][:j] for k in ('o', 'h', 'l', 'c', 'ema', 'sma')}
+    g, _, hi, g_gap = venda_stop(corte, e, j - 1)
+    down = max([st] + ([g] if g is not None else []) + ([g_gap] if d['o'][j] > hi else []))
+    return down, 'stop' if down == st else 'sinal'
 
 def ordens(sym, d, s):
     """ordens de compra para o pregão seguinte a s (último candle fechado): [(gatilho, preço de entrada, stop, condição)]"""
@@ -115,9 +131,10 @@ def qtd(px, st, livre):
 
 # ---------- scan ----------
 def scan(momento, agora=None, quieto=False):
-    """devolve dict(pool, livre, ordens=[(sym, gatilho, preço, stop, qtd, qtd_caixa, condição, %K)], saidas=[sym], stops=[sym])"""
+    """devolve dict(pool, livre, ordens=[(sym, gatilho, preço, stop, qtd, qtd_caixa, condição)], saidas=[sym], stops=[sym],
+    vendas={sym: venda_stop()})"""
     agora = agora or dt.datetime.now(NY); hoje = agora.date()
-    saidas, stops = [], []
+    saidas, stops, vendas = [], [], {}
     pos_info, ord_info = [], []   # para o e-mail em HTML (src/email_alerta.py)
     syms = PL.SYMS.split()
     D = {s: carrega_d(s) for s in syms}
@@ -163,29 +180,42 @@ def scan(momento, agora=None, quieto=False):
     # posições abertas
     linhas.append('\n## Posições abertas\n')
     if not len(P): linhas.append('Nenhuma registrada.')
+    prox = 'amanhã' if momento == 'pos' and not parcial else 'hoje'
     for _, p in P.iterrows():
-        df = D[p.sym]; k = k14(df); lv = nivel_saida(p.k_ref)
-        i_e = int(np.searchsorted(df.date.values, pd.Timestamp(p.data).date()))
-        bars = len(df) - 1 - i_e
-        c, kk = df.c.iloc[-1], k[-1]
-        txt = f'- **{p.sym}** ({NOME.get(p.gatilho, p.gatilho)}, {p.qtd} ações a {fmt(p.entrada)} desde {p.data}): stop {fmt(p.stop)}; '
-        txt += f'último {fmt(c)} ({100 * (c / p.entrada - 1):+.1f}%, {p.qtd * (c - p.entrada):+,.0f} USD); %K 14/3 {kk:.1f} (sai com ≥ {lv}).'
-        if df.l.iloc[-1] <= p.stop and df.date.iloc[-1] > pd.Timestamp(p.data).date():
-            txt += f' **A mínima ({fmt(df.l.iloc[-1])}) chegou no stop: confira se a ordem foi executada e registre a venda.**'
-            resumo.append(f'{p.sym}: stop atingido?'); stops.append(p.sym)
-        elif df.date.iloc[-1] > pd.Timestamp(p.data).date() and kk >= lv:
-            if parcial and momento == 'fim':
-                txt += f' **Saída: %K em {kk:.1f}; se fechar perto de {fmt(c)}, vender no fechamento de hoje.**'
-                resumo.append(f'VENDER {p.sym} no fechamento'); saidas.append(p.sym)
-            elif not parcial:
-                txt += f' **Saída: %K fechou em {kk:.1f} ≥ {lv}. O backtest vende no fechamento; se não vendeu, vender na abertura.**'
-                resumo.append(f'{p.sym}: sinal de saída'); saidas.append(p.sym)
-        if bars >= C.MAXBARS - 5: txt += f' Saída por tempo em {C.MAXBARS - bars} pregões.'
-        al = 'stop' if p.sym in stops else ('vender' if p.sym in saidas and parcial else 'saida' if p.sym in saidas else None)
+        df = D[p.sym].copy(); df.attrs['sym'] = p.sym.replace('.', '_'); d = C.prep(df)
+        e = int(np.searchsorted(df.date.values, pd.Timestamp(p.data).date())); j = len(df) - 1
+        bars, c, st = j - e, df.c.iloc[-1], float(p.stop)
+        txt = f'- **{p.sym}** ({NOME.get(p.gatilho, p.gatilho)}, {p.qtd} ações a {fmt(p.entrada)} desde {p.data}): stop {fmt(st)}; '
+        txt += f'último {fmt(c)} ({100 * (c / p.entrada - 1):+.1f}%, {p.qtd * (c - p.entrada):+,.0f} USD).'
+        al, nivel, por, vd = None, None, None, None
+        if bars > 0 and not p.sym in atras:   # o último candle chegou na venda stop ou no stop?
+            nivel, por = nivel_venda(d, e, j, st); rot = 'no stop' if por == 'stop' else 'na venda stop por sinal'
+            if d['o'][j] <= nivel:
+                al = 'vender' if parcial else 'saida'
+                txt += f' **Abriu ({fmt(d["o"][j])}) abaixo d{rot[1:]} ({fmt(nivel)}): o backtest vende no fechamento ' + \
+                       ('de hoje. Se a ordem já executou na abertura, registre a venda.**' if parcial else f'de {ult:%d/%m}. Registre a venda; se ainda não vendeu, vender na abertura.**')
+                resumo.append(f'VENDER {p.sym} no fechamento' if parcial else f'{p.sym}: saída no fechamento'); saidas.append(p.sym)
+            elif d['l'][j] <= nivel:
+                al = 'stop'
+                txt += f' **A mínima ({fmt(d["l"][j])}) chegou {rot} ({fmt(nivel)}): confira se a ordem foi executada e registre a venda.**'
+                resumo.append(f'{p.sym}: chegou {rot}'); stops.append(p.sym)
+        if al is None and bars >= C.MAXBARS:   # o backtest sai no fechamento do 260º pregão
+            al = 'vender' if parcial else 'saida'; saidas.append(p.sym); resumo.append(f'{p.sym}: saída por tempo')
+            txt += f' **Saída por tempo ({C.MAXBARS} pregões): vender no fechamento.**'
+        elif bars >= C.MAXBARS - 5 and al is None: txt += f' Saída por tempo em {C.MAXBARS - bars} pregões.'
+        if not parcial and al is None and p.sym not in atras:   # ordem de venda do próximo pregão
+            g, ks, hi, g_gap = venda_stop(d, e, j); vendas[p.sym] = (g, hi, g_gap)
+            sobe = g is not None and g > st
+            txt += f'\n  - Venda para {prox}: ' + (f'**venda stop {fmt(g)}** (sinal: {", ".join(ks)}; só vale nesse pregão)' if sobe else
+                    f'sem sinal novo, fica o stop {fmt(st)}')
+            txt += f'. Se abrir acima de {fmt(hi)} (máxima de {fech:%d/%m}): venda stop {fmt(g_gap)}.'
+            if sobe: resumo.append(f'{p.sym}: venda stop {fmt(g)}')
+            vd = dict(preco=float(g) if sobe else None, sinais=ks if sobe else [], maxima=float(hi), gap=float(g_gap))
+        elif parcial and al is None and nivel is not None:
+            txt += f' Venda stop de hoje: {fmt(nivel)} ({"o próprio stop" if por == "stop" else "sinal de venda"}), não atingida.'
         pos_info.append(dict(sym=p.sym, setup=NOME.get(p.gatilho, p.gatilho), qtd=int(p.qtd), entrada=float(p.entrada),
-                             stop=float(p.stop), data=str(p.data), ultimo=float(c), k=float(kk), nivel=lv, pregoes=bars,
-                             alerta=al, minima=float(df.l.iloc[-1])))
-        if bars >= C.MAXBARS and p.sym not in saidas: saidas.append(p.sym)   # o backtest sai no fechamento do 260º pregão
+                             stop=st, data=str(p.data), ultimo=float(c), pregoes=bars, alerta=al, minima=float(d['l'][j]),
+                             abertura=float(d['o'][j]), nivel=None if nivel is None else float(nivel), por=por, venda=vd))
         linhas.append(txt)
     # ordens de compra
     s_txt = 'amanhã' if not parcial and momento == 'pos' else 'hoje'
@@ -199,18 +229,16 @@ def scan(momento, agora=None, quieto=False):
         d = C.prep(df); s = len(df) - 1
         if not d['trend'][s]:
             linhas.append(f'- {sym}: sem ordem (filtro: MM50 não sobe ou LENS em baixa no fechamento de {fech:%d/%m}).'); continue
-        k = k14(df)[s]
         for kind, px, st, cond in ordens(sym, d, s):
             if st >= px: continue
             q, q2 = qtd(px, st, livre)
-            ped.append((sym, kind, px, st, q, q2, cond, k))
+            ped.append((sym, kind, px, st, q, q2, cond))
     if not ped: linhas.append('Nenhuma.')
-    for sym, kind, px, st, q, q2, cond, k in ped:
-        lv = nivel_saida(k)
+    for sym, kind, px, st, q, q2, cond in ped:
         txt = f'- **{sym} — {NOME[kind]}**: compra stop {fmt(px)}' + (f' ({cond})' if cond else '') + f', stop {fmt(st)}, '
         txt += f'**{q} ações** (risco {q * (px - st):.0f} USD, posição {fmt(q * px)} USD)'
         if q2 < q: txt += f'; caixa livre só paga **{q2}**' if q2 >= 1 else '; **sem caixa para 1 ação**'
-        txt += f'. Saída: %K 14/3 ≥ {lv} no fechamento (%K hoje {k:.1f}).'
+        txt += '.'
         hit = None
         if parcial and ult > fech:   # já tem candle do dia: foi atingida?
             row = D[sym][D[sym].date == ult].iloc[0]
@@ -219,15 +247,16 @@ def scan(momento, agora=None, quieto=False):
             if hit: resumo.append(f'{sym} {NOME[kind]} atingida')
         linhas.append(txt)
         ord_info.append(dict(sym=sym, setup=NOME[kind], gap=kind == 'gap', preco=px, stop=st, qtd=q, qtd_caixa=q2,
-                             condicao=cond, k=float(k), nivel=lv, atingida=hit))
+                             condicao=cond, atingida=hit))
     novos = [p for p in ped if p[1] != 'gap']
     if novos and not parcial: resumo.append('ordens: ' + ', '.join(f'{p[0]} {NOME[p[1]]} {fmt(p[2])} x{p[4]}' for p in novos))
     if len(ped) > 1: linhas.append('\nCaixa compartilhado: se mais de uma ordem executar, a segunda usa o caixa que sobrar (o backtest reduz a quantidade).')
     gaps = [p[0] for p in ped if p[1] == 'gap']
     if gaps: resumo.append(f'gap armado em {len(gaps)}')
+    if ped or len(P): linhas.append('\nSaída por sinal: depois da compra, o scan diz a cada dia a venda stop do pregão seguinte (0,01 abaixo da mínima do candle com gatilho de venda).')
     linhas.append('\n_Regras do backtest, não recomendação de investimento. Confira preços e quantidades antes de enviar as ordens._')
     txt = '\n'.join(linhas)
-    out = dict(pool=pool_f, livre=livre, ordens=ped, saidas=saidas, stops=stops, fech=fech)
+    out = dict(pool=pool_f, livre=livre, ordens=ped, saidas=saidas, stops=stops, vendas=vendas, fech=fech)
     if quieto: return out
     os.makedirs(os.path.join(RESULTS, 'alertas'), exist_ok=True)
     f = os.path.join(RESULTS, 'alertas', f'{agora:%Y-%m-%d_%H%M}_{momento}.md'); open(f, 'w').write(txt)
@@ -245,10 +274,9 @@ def scan(momento, agora=None, quieto=False):
     return out
 
 def registra_compra(sym, q, px, st, g, data):
-    df = carrega_d(sym); i = int(np.searchsorted(df.date.values, pd.Timestamp(data).date())); k_ref = float(k14(df)[i - 1])
+    assert g in KINDS, f'gatilho {g}: use {", ".join(KINDS)}'
     P = le(POS, PCOLS); assert sym not in set(P.sym), f'{sym} já tem posição aberta'
-    P = pd.concat([P, pd.DataFrame([[sym, g, data, px, st, q, round(k_ref, 2)]], columns=PCOLS)]); grava(P, POS)
-    return k_ref
+    P = pd.concat([P, pd.DataFrame([[sym, g, data, px, st, q]], columns=PCOLS)]); grava(P, POS)
 
 def registra_venda(sym, px, data, mot=''):
     P, T = le(POS, PCOLS), le(TRD, TCOLS); p = P[P.sym == sym]; assert len(p), f'{sym} sem posição aberta'
@@ -265,8 +293,8 @@ if __name__ == '__main__':
     a = sys.argv[1:]
     if a[:1] == ['compra']:
         sym, q, px, st, g = a[1].upper(), int(a[2]), float(a[3]), float(a[4]), a[5].lower(); data = a[6] if len(a) > 6 else str(dt.date.today())
-        k_ref = registra_compra(sym, q, px, st, g, data)
-        print(f'compra registrada: {sym} {q} x {px} stop {st} ({g}); %K 14/3 antes da entrada {k_ref:.1f} -> sai com >= {nivel_saida(k_ref)}')
+        registra_compra(sym, q, px, st, g, data)
+        print(f'compra registrada: {sym} {q} x {px} stop {st} ({g}); saída por sinal de venda a partir do próximo pregão')
     elif a[:1] == ['venda']:
         sym, px = a[1].upper(), float(a[2]); data = a[3] if len(a) > 3 else str(dt.date.today()); mot = a[4] if len(a) > 4 else ''
         p, pnl = registra_venda(sym, px, data, mot); print(f'venda registrada: {sym} {p.qtd} x {px} -> {pnl:+,.2f} USD')
