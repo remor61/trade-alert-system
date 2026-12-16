@@ -129,6 +129,39 @@ def qtd(px, st, livre):
     q2 = min(q, int(livre // px))
     return q, q2
 
+# ---------- resumo do pregão para o e-mail de depois do fechamento ----------
+LENS_NOME = {1: 'alta', 2: 'alta suave', -1: 'baixa', -2: 'baixa suave', 0: 'lateral', 9: 'ruído'}
+
+def cotacoes(syms, D, fech):
+    """[(ação, LENS, fechamento, variação % do dia)] no pregão fech"""
+    out = []
+    for s in syms:
+        c = D[s][D[s].date <= fech].c.values; E = LE.carrega(s.replace('.', '_')) or {}
+        out.append(dict(sym=s, lens=LENS_NOME.get(E.get(fech), '?'), ultimo=float(c[-1]), dia=100 * float(c[-1] / c[-2] - 1)))
+    return out
+
+def resultado_dia(D, PM, fech, P, T):
+    """o que foi registrado no pregão fech: vendas, compras, variação das posições abertas e ordens atingidas sem registro"""
+    dia = str(fech); V = T[T.data_saida.astype(str) == dia]
+    vendas = [dict(sym=t.sym, setup=NOME.get(t.gatilho, t.gatilho), qtd=int(t.qtd), entrada=float(t.entrada), saida=float(t.saida),
+                   motivo=t.motivo if isinstance(t.motivo, str) else '', pnl=float(t.pnl)) for _, t in V.iterrows()]
+    abertas = []
+    for _, p in P.iterrows():   # variação do dia: desde o fechamento anterior, ou desde a compra se foi hoje
+        df = D[p.sym][D[p.sym].date <= fech]; nova = str(p.data) == dia
+        abertas.append(dict(sym=p.sym, nova=nova, pnl=float(p.qtd * (df.c.iloc[-1] - (p.entrada if nova else df.c.iloc[-2])))))
+    vistos = set(P.sym) | set(V.sym); sem = []
+    ant = max((x for x in PM if x < fech), default=None)
+    for sym in sorted(PM[ant]) if ant else []:   # ordens de ontem para hoje
+        df = D[sym]
+        if sym in vistos or len(df) < 300 or df.date.iloc[-1] < fech: continue
+        x = df[df.date == fech].iloc[0]; c = df[df.date < fech].reset_index(drop=True); c.attrs['sym'] = sym.replace('.', '_')
+        d = C.prep(c)
+        if not d['trend'][len(c) - 1]: continue
+        for kind, px, st, _ in ordens(sym, d, len(c) - 1):
+            if st < px and qtd(px, st, 1e9)[0] >= 1 and x.h >= px and (kind != 'gap' or x.o < px - 0.01):
+                sem.append(dict(sym=sym, setup=NOME[kind], preco=float(px))); break
+    return dict(data=fech, vendas=vendas, abertas=abertas, sem_registro=sem)
+
 # ---------- scan ----------
 def scan(momento, agora=None, quieto=False):
     """devolve dict(pool, livre, ordens=[(sym, gatilho, preço, stop, qtd, qtd_caixa, condição)], saidas=[sym], stops=[sym],
@@ -268,6 +301,8 @@ def scan(momento, agora=None, quieto=False):
                pool_prov=sorted(PM[ult]) if parcial and ult in PM and sorted(PM[ult]) != pool_f else None,
                banca=BANCA, realizado=float(T.pnl.astype(float).sum()) if len(T) else 0.0, livre=float(livre),
                posicoes=pos_info, ordens=ord_info)
+    ctx['pool_info'] = cotacoes(pool_f, D, fech)
+    ctx['dia'] = resultado_dia(D, PM, fech, P, T) if momento == 'pos' and not parcial else None
     fh = f[:-3] + '.html'; open(fh, 'w').write(EM.html(ctx))
     print(f'HTML: {fh}')
     print('ASSUNTO: ' + EM.assunto(ctx))
