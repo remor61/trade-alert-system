@@ -6,15 +6,17 @@ Assunto: [AÇÃO] quando há algo a fazer (ordens a enviar, venda, stop a confer
 [ERRO] quando faltam dados. Depois a etiqueta, o momento (Pré, Fim, Pós), a data e o resumo em poucas palavras."""
 import html as H, re
 
-AZUL_ESC, CINZA, CINZA_CL, FUNDO, BORDA = '#0f172a', '#64748b', '#94a3b8', '#f1f5f9', '#e2e8f0'
-VERDE, VERMELHO, AMBAR, AZUL, ROXO = '#16a34a', '#dc2626', '#d97706', '#2563eb', '#7c3aed'
+# paleta escura: página, corpo do e-mail, cartão, faixa dentro do cartão e topo
+PAGINA, CORPO, CARTAO, FUNDO, TOPO = '#060a13', '#0d1424', '#151f33', '#1e2a42', '#03060d'
+TEXTO, CINZA, CINZA_CL, BORDA, ESCURO = '#e8edf5', '#a9b6ca', '#8593aa', '#2c3b57', '#0b1120'   # ESCURO: texto sobre selo colorido
+VERDE, VERMELHO, AMBAR, AZUL, ROXO, CIANO = '#4ade80', '#f87171', '#fbbf24', '#60a5fa', '#a78bfa', '#22d3ee'
 FONTE = "font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
 MOMENTO = {'pre': ('Pré', 'Antes da abertura'), 'fim': ('Fim', 'Antes do fechamento'), 'pos': ('Pós', 'Depois do fechamento')}
 DIA = 'seg ter qua qui sex sáb dom'.split()
-COR_SETUP = {'Inside': AMBAR, 'Trap MM50': AZUL, 'Gap': '#0891b2'}
+COR_SETUP = {'Inside': AMBAR, 'Trap MM50': AZUL, 'Gap': CIANO}
 
-def f2(x): return f'{x:,.2f}'
-def f0(x): return f'{x:,.0f}'
+def f2(x): return f'{x:,.2f} USD'
+def f0(x): return f'{x:,.0f} USD'
 def e(x): return H.escape(str(x))
 
 # ---------- assunto ----------
@@ -44,7 +46,7 @@ def assunto(ctx):
 
 # ---------- peças ----------
 def selo(txt, cor, claro=False):
-    st = f'color:{cor};background-color:#ffffff;border:1px solid {cor}' if claro else f'color:#ffffff;background-color:{cor}'
+    st = f'color:{cor};border:1px solid {cor}' if claro else f'color:{ESCURO};background-color:{cor}'
     return (f'<span style="{st};border-radius:4px;padding:2px 7px;font-size:11px;font-weight:700;'
             f'letter-spacing:.4px;white-space:nowrap">{e(txt)}</span>')
 
@@ -64,7 +66,7 @@ def secao(titulo, corpo, extra=''):
             f'<div style="font-size:12px;font-weight:700;color:{CINZA};letter-spacing:1px;text-transform:uppercase;'
             f'margin-bottom:10px">{e(titulo)}{extra}</div>{corpo}</td></tr>')
 
-def cartao(corpo, borda=BORDA, fundo='#ffffff'):
+def cartao(corpo, borda=BORDA, fundo=CARTAO):
     return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:{fundo};'
             f'border:1px solid {borda};border-radius:10px;margin-bottom:10px"><tr><td style="padding:12px 14px">{corpo}</td></tr></table>')
 
@@ -106,29 +108,29 @@ def _acoes(ctx):
     nada = not L
     if nada: L.append((selo('NADA', CINZA_CL), 'Nada a fazer agora.'))
     rows = ''.join(f'<tr><td style="padding:6px 10px 6px 0;vertical-align:top;width:1%">{s}</td>'
-                   f'<td style="padding:6px 0;font-size:14px;color:{AZUL_ESC};line-height:1.45">{t}</td></tr>' for s, t in L)
+                   f'<td style="padding:6px 0;font-size:14px;color:{TEXTO};line-height:1.45">{t}</td></tr>' for s, t in L)
     return cartao(f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0">{rows}</table>',
-                  BORDA if nada else '#fde68a', '#ffffff' if nada else '#fffbeb')
+                  BORDA if nada else '#8a6d1f', CARTAO if nada else '#2a2310')
 
 def _banca(ctx):
     P = ctx['posicoes']; banca = ctx['banca'] + ctx['realizado']
-    cores = [VERDE, AZUL, ROXO, AMBAR, '#0891b2', '#db2777']
+    cores = [VERDE, AZUL, ROXO, AMBAR, CIANO, '#db2777']
     partes = [(x['qtd'] * x['entrada'] / banca, cores[i % len(cores)]) for i, x in enumerate(P)]
     aberto = sum(x['qtd'] * (x['ultimo'] - x['entrada']) for x in P)
-    kpi = lambda rot, val, cor=AZUL_ESC: (f'<td style="padding:0 8px 0 0;vertical-align:top"><div style="font-size:11px;color:{CINZA}">{rot}</div>'
-                                         f'<div style="font-size:20px;font-weight:700;color:{cor}">{val}</div></td>')
-    cr = VERDE if ctx['realizado'] > 0 else VERMELHO if ctx['realizado'] < 0 else AZUL_ESC
-    ca = VERDE if aberto > 0 else VERMELHO if aberto < 0 else AZUL_ESC
+    kpi = lambda rot, val, cor=TEXTO: (f'<td style="padding:0 8px 0 0;vertical-align:top"><div style="font-size:11px;color:{CINZA}">{rot}</div>'
+                                         f'<div style="font-size:15px;font-weight:700;color:{cor};white-space:nowrap">{val}</div></td>')
+    cr = VERDE if ctx['realizado'] > 0 else VERMELHO if ctx['realizado'] < 0 else TEXTO
+    ca = VERDE if aberto > 0 else VERMELHO if aberto < 0 else TEXTO
     k = (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'
-         + kpi('Caixa livre', f"{f0(ctx['livre'])}") + kpi('Realizado', f"{ctx['realizado']:+,.0f}", cr)
-         + kpi('Em aberto', f"{aberto:+,.0f}", ca) + kpi('Banca', f0(banca)) + '</tr></table>')
+         + kpi('Caixa livre', f"{f0(ctx['livre'])}") + kpi('Realizado', f"{ctx['realizado']:+,.0f} USD", cr)
+         + kpi('Em aberto', f"{aberto:+,.0f} USD", ca) + kpi('Sem as abertas', f0(banca)) + '</tr></table>')
     leg = ''.join(f'<span style="font-size:12px;color:{CINZA};margin-right:12px;white-space:nowrap">'
                   f'<span style="display:inline-block;width:9px;height:9px;border-radius:2px;background-color:{c}"></span> '
                   f"{e(x['sym'])} {f0(x['qtd'] * x['entrada'])}</span>" for (fr, c), x in zip(partes, P))
     leg += (f'<span style="font-size:12px;color:{CINZA};white-space:nowrap"><span style="display:inline-block;width:9px;'
             f'height:9px;border-radius:2px;background-color:{BORDA}"></span> caixa {f0(ctx["livre"])}</span>')
     return cartao(k + f'<div style="height:12px"></div>{barra(partes, 14)}<div style="margin-top:7px">{leg}</div>'
-                  f'<div style="font-size:11px;color:{CINZA_CL};margin-top:6px">USD. Banca {f0(ctx["banca"])} + realizado; caixa = banca − posições pelo preço de entrada.</div>')
+                  f'<div style="font-size:11px;color:{CINZA_CL};margin-top:6px">Banca {f0(ctx["banca"])} + realizado; caixa = banca − posições pelo preço de entrada.</div>')
 
 def _posicoes(ctx):
     P = ctx['posicoes']
@@ -142,19 +144,19 @@ def _posicoes(ctx):
         regua = barra([(fr, cor)], 8)
         v = x['venda']; cx = lambda rot, val, cor: (f'<td style="padding:6px 8px;vertical-align:top"><div style="font-size:10px;color:{CINZA};text-transform:uppercase;'
             f'letter-spacing:.5px">{rot}</div><div style="font-size:14px;font-weight:700;color:{cor}">{val}</div></td>')
-        dia = 'amanhã' if ctx['momento'] == 'pos' else 'hoje'; cels = cx('stop', f2(x['stop']), VERMELHO)
+        dia = 'amanhã' if ctx['momento'] == 'pos' else 'hoje'; cels = cx('stop', f2(x['stop']), VERMELHO + ';white-space:nowrap')
         if v:
             cels += cx(f'venda stop {dia}', f2(v['preco']) if v['preco'] is not None else 'só o stop', VERMELHO if v['preco'] is not None else CINZA)
-            cels += cx(f'se abrir acima de {f2(v["maxima"])}', f'venda stop {f2(v["gap"])}', '#0891b2')
+            cels += cx(f'se abrir acima de {f2(v["maxima"])}', f'venda stop {f2(v["gap"])}', CIANO)
         elif x['nivel'] is not None: cels += cx('venda stop de hoje', f2(x['nivel']), VERMELHO)
         saida = (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px;background-color:{FUNDO};border-radius:6px"><tr>{cels}</tr></table>')
         alerta = {'stop': selo('STOP?', VERMELHO), 'vender': selo('VENDER HOJE', VERMELHO), 'saida': selo('SAIR', VERMELHO)}.get(x['alerta'], '')
         corpo = (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'
-                 f'<td style="font-size:17px;font-weight:700;color:{AZUL_ESC}">{e(x["sym"])} '
+                 f'<td style="font-size:17px;font-weight:700;color:{TEXTO}">{e(x["sym"])} '
                  f'{selo(x["setup"], COR_SETUP.get(x["setup"], CINZA), True)} {alerta}</td>'
-                 f'<td align="right" style="font-size:17px;font-weight:700;color:{cor}">{pnl:+,.0f} USD</td></tr>'
+                 f'<td align="right" style="font-size:17px;font-weight:700;color:{cor};white-space:nowrap">{pnl:+,.0f} USD</td></tr>'
                  f'<tr><td style="font-size:12px;color:{CINZA};padding-top:2px">{x["qtd"]} {"ação" if x["qtd"] == 1 else "ações"} a {f2(x["entrada"])} desde {e(x["data"][8:10] + "/" + x["data"][5:7])} '
-                 f'· {x["pregoes"]} pregões · stop {f2(x["stop"])}</td>'
+                 f'· {x["pregoes"]} {"pregão" if x["pregoes"] == 1 else "pregões"} · stop {f2(x["stop"])}</td>'
                  f'<td align="right" style="font-size:12px;color:{CINZA}">último {f2(x["ultimo"])} ({100 * (x["ultimo"] / x["entrada"] - 1):+.1f}%)</td></tr></table>'
                  f'<div style="font-size:11px;color:{CINZA};margin:10px 0 3px">Resultado em R: <b style="color:{cor}">{R:+.1f}R</b> '
                  f'<span style="color:{CINZA_CL}">(régua do stop, −1R, até +4R)</span></div>{regua}'
@@ -170,73 +172,126 @@ def _ordens(ctx):
         q, q2 = x['qtd'], x['qtd_caixa']; pos = q * x['preco']
         st = ''
         if x['atingida'] is not None: st = ' ' + (selo('ATINGIDA', AMBAR) if x['atingida'] else selo('não atingida', CINZA_CL, True))
-        cond = (f'<div style="font-size:12px;color:#0891b2;margin-top:3px">só vale se abrir abaixo de {f2(x["preco"] - 0.01)}</div>' if x['gap'] else '')
+        cond = (f'<div style="font-size:12px;color:{CIANO};margin-top:3px">só vale se abrir abaixo de {f2(x["preco"] - 0.01)}</div>' if x['gap'] else '')
         caixa = ''
         if q2 < q: caixa = (f'<div style="font-size:12px;color:{AMBAR};margin-top:3px">' +
                             (f'o caixa livre só paga {q2} {"ação" if q2 == 1 else "ações"}' if q2 >= 1 else 'sem caixa livre para 1 ação') + '</div>')
         corpo = (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'
-                 f'<td style="vertical-align:top"><span style="font-size:17px;font-weight:700;color:{AZUL_ESC}">{e(x["sym"])}</span> '
+                 f'<td style="vertical-align:top"><span style="font-size:17px;font-weight:700;color:{TEXTO}">{e(x["sym"])}</span> '
                  f'{selo(x["setup"], COR_SETUP.get(x["setup"], CINZA), True)}{st}{cond}{caixa}</td>'
                  f'<td align="right" style="vertical-align:top;white-space:nowrap">'
                  f'<div style="font-size:11px;color:{CINZA}">compra stop</div><div style="font-size:17px;font-weight:700;color:{VERDE}">{f2(x["preco"])}</div></td></tr></table>'
                  f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;background-color:{FUNDO};border-radius:6px"><tr>'
                  + ''.join(f'<td style="padding:6px 8px"><div style="font-size:10px;color:{CINZA};text-transform:uppercase;letter-spacing:.5px">{r}</div>'
                            f'<div style="font-size:14px;font-weight:700;color:{c}">{v}</div></td>'
-                           for r, v, c in (('stop', f2(x['stop']), VERMELHO), ('qtd', f'{q}', AZUL_ESC),
-                                           ('risco', f0(q * (x['preco'] - x['stop'])), AZUL_ESC), ('posição', f0(pos), AZUL_ESC)))
+                           for r, v, c in (('stop', f2(x['stop']), VERMELHO), ('qtd', f'{q}', TEXTO),
+                                           ('risco', f0(q * (x['preco'] - x['stop'])), TEXTO), ('posição', f0(pos), TEXTO)))
                  + '</tr></table>')
         out += cartao(corpo)
     if len(O) > 1:
         out += (f'<div style="font-size:11px;color:{CINZA};margin:-2px 2px 0">Caixa compartilhado: se mais de uma ordem executar, '
-                'a segunda usa o caixa que sobrar. Valores em USD.</div>')
+                'a segunda usa o caixa que sobrar.</div>')
+    return out
+
+def _trocas(ev):
+    """painel saiu -> entrou, uma linha por troca"""
+    S, N = [(a, m) for a, t, m in ev if t != 'entra'], [(a, m) for a, t, m in ev if t == 'entra']
+    def lado(x, rot, cor, fundo):
+        if not x: return '<td style="width:46%"></td>'
+        return (f'<td style="width:46%;background-color:{fundo};border:1px solid {cor};border-radius:8px;padding:10px 12px;vertical-align:top">'
+                f'<div style="font-size:10px;font-weight:700;color:{cor};letter-spacing:1px">{rot}</div>'
+                f'<div style="font-size:20px;font-weight:700;color:{TEXTO}">{e(x[0])}</div>'
+                f'<div style="font-size:11px;color:{CINZA};line-height:1.4">{e(x[1])}</div></td>')
+    out = ''
+    for i in range(max(len(S), len(N))):
+        sai, entra = S[i] if i < len(S) else None, N[i] if i < len(N) else None
+        out += (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;margin-bottom:10px"><tr>'
+                + lado(sai, 'SAIU', VERMELHO, '#2e161b')
+                + f'<td align="center" style="font-size:20px;color:{CINZA_CL}">{"&#8594;" if sai and entra else ""}</td>'
+                + lado(entra, 'ENTROU', VERDE, '#10291d') + '</tr></table>')
     return out
 
 def _pool(ctx):
-    chips = ''
-    entrou = {a for a, t, _ in ctx['pool_ev'] if t == 'entra'}
-    for s in ctx['pool']:
-        cor = VERDE if s in entrou else AZUL_ESC
-        chips += (f'<span style="display:inline-block;border:1px solid {cor};color:{cor};border-radius:16px;padding:4px 12px;'
-                  f'font-size:13px;font-weight:700;margin:0 6px 6px 0">{e(s)}{" ▲" if s in entrou else ""}</span>')
-    ev = ''.join(f'<div style="font-size:12px;color:{VERDE if t == "entra" else VERMELHO};margin-top:2px">'
-                 f'{"▲" if t == "entra" else "▼"} {e(a)} {"entrou" if t == "entra" else "saiu"}: {e(m)}</div>' for a, t, m in ctx['pool_ev'])
     prov = ''
     if ctx['pool_prov']:
         prov = (f'<div style="font-size:12px;color:{AMBAR};margin-top:6px">Se fechar como está agora, o pool fica: '
                 f'{e(", ".join(ctx["pool_prov"]))}</div>')
-    return cartao(chips + ev + prov)
+    if ctx['parcial']:
+        return cartao(''.join(f'<span style="display:inline-block;border:1px solid {TEXTO};color:{TEXTO};border-radius:16px;padding:4px 12px;'
+                              f'font-size:13px;font-weight:700;margin:0 6px 6px 0">{e(s)}</span>' for s in ctx['pool']) + prov)
+    entrou = {a for a, t, _ in ctx['pool_ev'] if t == 'entra'}; abertas = {x['sym'] for x in ctx['posicoes']}
+    linhas = ''
+    for i, x in enumerate(ctx['pool_info']):
+        st = f'padding:8px 0;font-size:13px;color:{CINZA}' + (f';border-top:1px solid {BORDA}' if i else '')
+        cl = VERDE if 'alta' in x['lens'] else VERMELHO if 'baixa' in x['lens'] else CINZA
+        marca = (' ' + selo('NOVA', VERDE) if x['sym'] in entrou else '') + (' ' + selo('COMPRADA', AZUL, True) if x['sym'] in abertas else '')
+        linhas += (f'<tr><td style="{st}"><b style="font-size:15px;color:{TEXTO}">{e(x["sym"])}</b>{marca}</td>'
+                   f'<td style="{st}">LENS <b style="color:{cl}">{e(x["lens"])}</b></td><td align="right" style="{st};white-space:nowrap">{f2(x["ultimo"])}</td>'
+                   f'<td align="right" style="{st};width:64px"><b style="color:{VERDE if x["dia"] >= 0 else VERMELHO}">{x["dia"]:+.1f}%</b></td></tr>')
+    troca = _trocas(ctx['pool_ev']) if ctx['pool_ev'] else f'<div style="font-size:12px;color:{CINZA};margin-bottom:8px">Nenhuma troca neste fechamento.</div>'
+    return troca + cartao(f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0">{linhas}</table>')
+
+def _dia(ctx):
+    """resultado do pregão, só com o que o usuário já registrou"""
+    D = ctx['dia']; V, A = D['vendas'], D['abertas']
+    cor = lambda v: VERDE if v > 0 else VERMELHO if v < 0 else TEXTO
+    aviso = ''.join(f'<div style="font-size:12px;color:{AMBAR};margin-top:8px"><b>{e(x["sym"])}</b> {e(x["setup"])}: a ordem de {f2(x["preco"])} foi atingida '
+                    'e não há registro. Se executou, me avise e o resultado muda.</div>' for x in D['sem_registro'])
+    if not V and not A:
+        return cartao(f'<span style="font-size:14px;color:{CINZA}">Nenhuma operação registrada hoje.</span>{aviso}')
+    real, ab = sum(x['pnl'] for x in V), sum(x['pnl'] for x in A)
+    banca = ctx['banca'] + ctx['realizado'] + sum(x['qtd'] * (x['ultimo'] - x['entrada']) for x in ctx['posicoes'])
+    kpi = lambda rot, val, c, sub: (f'<td style="padding:0 8px 0 0;vertical-align:top"><div style="font-size:11px;color:{CINZA}">{rot}</div>'
+                                    f'<div style="font-size:17px;font-weight:700;color:{c};white-space:nowrap">{val}</div><div style="font-size:11px;color:{CINZA_CL}">{sub}</div></td>')
+    n = lambda k, um, mais: f'{k} {um if k == 1 else mais}'
+    k = ('<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'
+         + kpi('Realizado hoje', f'{real:+,.2f} USD', cor(real), n(len(V), 'venda', 'vendas'))
+         + kpi('Abertas hoje', f'{ab:+,.2f} USD', cor(ab), n(len(A), 'posição', 'posições'))
+         + kpi('Banca com abertas', f2(banca), TEXTO, 'no fechamento') + '</tr></table>')
+    L = ''
+    for x in V:
+        L += (f'<tr><td style="padding:8px 0;border-top:1px solid {BORDA};font-size:13px;line-height:1.7;color:{CINZA}">{selo("VENDIDA", CINZA)} <b style="color:{TEXTO}">{e(x["sym"])}</b> '
+              f'{e(x["setup"])}, {x["qtd"]} × {f2(x["entrada"])} → {f2(x["saida"])}{" (" + e(x["motivo"]) + ")" if x["motivo"] else ""}</td>'
+              f'<td align="right" style="padding:8px 0;border-top:1px solid {BORDA};font-size:14px;white-space:nowrap"><b style="color:{cor(x["pnl"])}">{x["pnl"]:+,.2f} USD</b></td></tr>')
+    for x in A:
+        L += (f'<tr><td style="padding:8px 0;border-top:1px solid {BORDA};font-size:13px;line-height:1.7;color:{CINZA}">{selo("COMPRADA HOJE" if x["nova"] else "ABERTA", AZUL, True)} '
+              f'<b style="color:{TEXTO}">{e(x["sym"])}</b> {"desde a compra" if x["nova"] else "desde o fechamento de ontem"}</td>'
+              f'<td align="right" style="padding:8px 0;border-top:1px solid {BORDA};font-size:14px;white-space:nowrap"><b style="color:{cor(x["pnl"])}">{x["pnl"]:+,.2f} USD</b></td></tr>')
+    return cartao(k + f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px">{L}</table>{aviso}'
+                  f'<div style="font-size:11px;color:{CINZA_CL};margin-top:6px">Sem corretagem. Só conta o que você já registrou.</div>')
 
 def enxuga(h):
     h = h.replace(' role="presentation"', '').replace('#ffffff', '#fff')
     h = re.sub(r'(#)([0-9a-f])\2([0-9a-f])\3([0-9a-f])\4(?=[;" ])', r'\1\2\3\4', h)
-    return h.replace('padding:0 8px 0 0;vertical-align:top', 'padding-right:8px').replace(';font-weight:700', ';font-weight:bold')
+    return h.replace(';font-weight:700', ';font-weight:bold')
 
 def html(ctx):
     m = ctx['momento']; ag = ctx['agora']; tag = assunto(ctx)[1:].split(']')[0]
     cor_tag = {'AÇÃO': AMBAR, 'ok': VERDE, 'ERRO': VERMELHO}[tag]
     dados = f"dados até {ctx['ult']:%d/%m}" + (' (candle em formação)' if ctx['parcial'] else ' (fechado)')
-    topo = (f'<tr><td bgcolor="{AZUL_ESC}" style="background-color:{AZUL_ESC};padding:20px 24px;border-radius:12px 12px 0 0">'
+    topo = (f'<tr><td bgcolor="{TOPO}" style="background-color:{TOPO};padding:20px 24px;border-radius:12px 12px 0 0">'
             f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'
-            f'<td><div style="margin-bottom:10px"><span style="background-color:{cor_tag};color:#ffffff;border-radius:6px;'
+            f'<td><div style="margin-bottom:10px"><span style="background-color:{cor_tag};color:{ESCURO};border-radius:6px;'
             f'padding:4px 10px;font-size:12px;font-weight:700">{e(tag)}</span></div>'
-            f'<div style="font-size:11px;color:{CINZA_CL};letter-spacing:2px;font-weight:700">CAMPANHAS · INSIDE + TRAP MM50 + GAP · RISCO 70</div>'
-            f'<div style="font-size:22px;color:#ffffff;font-weight:700;margin-top:4px">{MOMENTO[m][1]}</div>'
+            f'<div style="font-size:11px;color:{CINZA_CL};letter-spacing:2px;font-weight:700">CAMPANHAS · INSIDE + TRAP MM50 + GAP · RISCO 70 USD</div>'
+            f'<div style="font-size:22px;color:{TEXTO};font-weight:700;margin-top:4px">{MOMENTO[m][1]}</div>'
             f'<div style="font-size:13px;color:{CINZA_CL};margin-top:3px">{DIA[ag.weekday()]} {ag:%d/%m/%Y} · {ag:%H:%M} Nova York · {dados}</div></td>'
             f'</tr></table></td></tr>')
     erro = ''
     if ctx['atras']:
         erro = secao('Atenção', cartao(f'<span style="font-size:14px;color:{VERMELHO}">Dados incompletos em <b>{e(", ".join(ctx["atras"]))}</b>. '
-                                       'O pool pode estar errado e essas ações ficam sem ordens.</span>', VERMELHO, '#fef2f2'))
+                                       'O pool pode estar errado e essas ações ficam sem ordens.</span>', VERMELHO, '#2e161b'))
     s_ord = 'Ordens para amanhã' if m == 'pos' and not ctx['parcial'] else 'Ordens de hoje'
-    corpo = (topo + erro + secao('O que fazer', _acoes(ctx)) + secao(s_ord, _ordens(ctx))
-             + secao('Posições abertas', _posicoes(ctx)) + secao('Banca', _banca(ctx))
-             + secao(f"Pool no fechamento de {ctx['fech']:%d/%m}", _pool(ctx)))
+    fazer, pool = secao('O que fazer', _acoes(ctx)), secao(f"Pool no fechamento de {ctx['fech']:%d/%m}", _pool(ctx))
+    resto = secao(s_ord, _ordens(ctx)) + secao('Posições abertas', _posicoes(ctx)) + secao('Banca', _banca(ctx))
+    if ctx['dia']: corpo = topo + erro + fazer + secao('Resultado do dia', _dia(ctx)) + pool + resto   # depois do fechamento
+    else: corpo = topo + erro + fazer + resto + pool
     rodape = (f'<tr><td style="padding:18px 24px 22px 24px;font-size:11px;color:{CINZA};line-height:1.5">'
               'Para registrar uma execução, escreva numa sessão do Claude Code (repositório trade-alert-system): '
               '<i>comprei QTD SYM a PRECO, stop STOP, gatilho inside|trapmm|gap</i> ou <i>vendi SYM a PRECO</i>.<br>'
               'Regras do backtest, não recomendação de investimento. Confira preços e quantidades antes de enviar as ordens.</td></tr>')
-    return enxuga(f'<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>'
-            f'<body style="margin:0;padding:0;background-color:{FUNDO}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
-            f'style="background-color:{FUNDO};{FONTE}"><tr><td align="center" style="padding:16px 8px">'
-            f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background-color:#ffffff;'
+    return enxuga(f'<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="color-scheme" content="dark"><meta name="viewport" content="width=device-width,initial-scale=1"></head>'
+            f'<body style="margin:0;padding:0;background-color:{PAGINA}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+            f'bgcolor="{PAGINA}" style="background-color:{PAGINA};{FONTE}"><tr><td align="center" style="padding:16px 8px">'
+            f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background-color:{CORPO};'
             f'border-radius:12px">{corpo}{rodape}</table></td></tr></table></body></html>')
