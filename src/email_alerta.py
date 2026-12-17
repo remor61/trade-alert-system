@@ -32,6 +32,8 @@ def _partes(ctx):
     if vs: p.append('venda stop ' + ', '.join(vs))
     reg = [x['sym'] for x in O if x['atingida']]
     if reg: p.append('registrar ' + ', '.join(dict.fromkeys(reg)))
+    canc = [x['sym'] for x in O if x['estado'] == 'cancelada']
+    if canc: p.append('cancelar ' + ', '.join(dict.fromkeys(canc)))
     if not ctx['parcial']:   # pre e pos: ordens a enviar (no fim as ordens já são as de hoje)
         n, g = sum(not x['gap'] for x in O), sum(x['gap'] for x in O)
         o = ' + '.join(s for s in (f"{n} {'ordem' if n == 1 else 'ordens'}" if n else '', f"{g} {'gap' if g == 1 else 'gaps'}" if g else '') if s)
@@ -98,13 +100,18 @@ def _acoes(ctx):
     for x in O:
         if x['atingida']:
             L.append((selo('REGISTRAR', AMBAR), f"<b>{e(x['sym'])}</b> {e(x['setup'])}: a ordem de {f2(x['preco'])} foi atingida hoje. "
-                      'Se executou, registre a compra.'))
+                      + (f"A ação também perdeu a mínima de {f2(x['cancela'])}: pela regra, só vale se a compra veio antes. " if x['estado'] == 'duvida' else '')
+                      + 'Se executou, registre a compra.'))
+        elif x['estado'] == 'cancelada':
+            L.append((selo('CANCELAR', VERMELHO), f"<b>{e(x['sym'])}</b> {e(x['setup'])}: perdeu a mínima de {f2(x['cancela'])} antes do gatilho. "
+                      f"Cancele a compra de {f2(x['preco'])} se ainda estiver na corretora."))
     if not ctx['parcial'] and O:
         quando = 'antes da abertura de hoje' if m == 'pre' else 'para amanhã, antes da abertura'
         n = sum(not x['gap'] for x in O); g = sum(x['gap'] for x in O)
         txt = ', '.join(s for s in (f"{n} {'ordem' if n == 1 else 'ordens'} de compra stop" if n else '',
                                     f"{g} {'ordem' if g == 1 else 'ordens'} de gap (condicionais à abertura)" if g else '') if s)
-        L.append((selo('ENVIAR', VERDE), f'{txt} {quando}. Detalhes abaixo.'))
+        L.append((selo('ENVIAR', VERDE), f'{txt} {quando}. Detalhes abaixo.' + (' Inside e Trap MM50: cancele a ordem se a ação perder a mínima indicada antes da compra.'
+                  if any(x['cancela'] is not None for x in O) else '')))
     nada = not L
     if nada: L.append((selo('NADA', CINZA_CL), 'Nada a fazer agora.'))
     rows = ''.join(f'<tr><td style="padding:6px 10px 6px 0;vertical-align:top;width:1%">{s}</td>'
@@ -171,8 +178,10 @@ def _ordens(ctx):
     for x in sorted(O, key=lambda x: (x['gap'], x['sym'])):
         q, q2 = x['qtd'], x['qtd_caixa']; pos = q * x['preco']
         st = ''
-        if x['atingida'] is not None: st = ' ' + (selo('ATINGIDA', AMBAR) if x['atingida'] else selo('não atingida', CINZA_CL, True))
+        if x['atingida'] is not None: st = ' ' + (selo('ATINGIDA', AMBAR) if x['atingida'] else selo('CANCELADA', VERMELHO) if x['estado'] == 'cancelada' else selo('não atingida', CINZA_CL, True))
         cond = (f'<div style="font-size:12px;color:{CIANO};margin-top:3px">só vale se abrir abaixo de {f2(x["preco"] - 0.01)}</div>' if x['gap'] else '')
+        if x['cancela'] is not None:
+            cond = f'<div style="font-size:12px;color:{AMBAR};margin-top:3px">cancele se perder {f2(x["cancela"])} antes da compra</div>'
         caixa = ''
         if q2 < q: caixa = (f'<div style="font-size:12px;color:{AMBAR};margin-top:3px">' +
                             (f'o caixa livre só paga {q2} {"ação" if q2 == 1 else "ações"}' if q2 >= 1 else 'sem caixa livre para 1 ação') + '</div>')
@@ -236,7 +245,8 @@ def _dia(ctx):
     D = ctx['dia']; V, A = D['vendas'], D['abertas']
     cor = lambda v: VERDE if v > 0 else VERMELHO if v < 0 else TEXTO
     aviso = ''.join(f'<div style="font-size:12px;color:{AMBAR};margin-top:8px"><b>{e(x["sym"])}</b> {e(x["setup"])}: a ordem de {f2(x["preco"])} foi atingida '
-                    'e não há registro. Se executou, me avise e o resultado muda.</div>' for x in D['sem_registro'])
+                    + (f'(e perdeu a mínima de {f2(x["cancela"])}: pela regra, só vale se a compra veio antes) ' if x['cancela'] is not None else '')
+                    + 'e não há registro. Se executou, me avise e o resultado muda.</div>' for x in D['sem_registro'])
     if not V and not A:
         return cartao(f'<span style="font-size:14px;color:{CINZA}">Nenhuma operação registrada hoje.</span>{aviso}')
     real, ab = sum(x['pnl'] for x in V), sum(x['pnl'] for x in A)

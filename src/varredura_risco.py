@@ -125,6 +125,9 @@ def planilhas(V, P, since, tag):
                '(atual = candle de alta: mínima do dia com a folga; candle de baixa: abertura). ') +
             'Sai no preço exato do stop; se o candle abre '
             'abaixo dele (pulou), sai no fechamento desse candle.',
+            'Dia da entrada: ' + ('barras de 5 min da IBKR em TODOS os gatilhos (ordem dos preços). ' if C._MODE == '5m' else
+                                 'barras de 5 min da IBKR só no gap; os outros gatilhos seguem a convenção diária. ' if C._MODE == '5m_gap' else f'modo {C._MODE or "diário"}. ') +
+            ('Menos no gap, a ordem de compra é CANCELADA se o preço perde a mínima do candle do sinal antes de chegar ao gatilho.' if C.CANCELA else ''),
             f'127 combinações de gatilhos x 14 saídas x 18 riscos = {len(X):,} testes nesta banca.'.replace(',', '.'),
             f'Retorno % da banca = lucro total ÷ {b:,} USD (sem juros compostos: o risco por trade não cresce). % ao ano = retorno ÷ anos '
             '(média simples). DD máx = maior queda do lucro realizado (trades em ordem de saída), em % da banca.'.replace(',', '.', 1),
