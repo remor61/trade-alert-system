@@ -6,7 +6,7 @@ MOMENTO deste scan: o que a tarefa disser (pre, fim ou pos).
 
 | momento | quando | assunto do e-mail (exemplos) |
 |---|---|---|
-| pre | 30 min antes da abertura de NY; o pregão de hoje ainda não começou | "[AÇÃO] Pré 14/12 · 2 ordens + 5 gaps" ou "[ok] Pré 14/12 · nada a fazer" |
+| pre | 1h30 antes da abertura de NY; o pregão de hoje ainda não começou | "[AÇÃO] Pré 14/12 · 2 ordens + 5 gaps" ou "[ok] Pré 14/12 · nada a fazer" |
 | fim | 30 min antes do fechamento; o candle de hoje está em formação | "[AÇÃO] Fim 14/12 · stop? NVDA · registrar WMT" ou "[ok] Fim 14/12 · nada a fazer" |
 | pos | 30 min depois do fechamento; o candle de hoje está fechado | "[AÇÃO] Pós 14/12 · venda stop NVDA · 1 ordem + 3 gaps" ou "[ok] Pós 14/12 · nada a fazer" |
 
