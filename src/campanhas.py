@@ -16,6 +16,8 @@ Gatilhos (compra por ordem stop 0,01 USD acima do preço de gatilho, sempre, des
   trapmm  trap na MM50: mínima toca/fura a MM50 e fecha acima, vindo de fechamento acima; gatilho máx.; stop mín.
   gap     gap de baixa (abertura < mín. anterior); entrada quando volta à mín. anterior + 0,01 USD no próprio candle do gap;
           stop 1% abaixo da entrada (CAMP_GAP_STOP, abaixo)
+Cancelamento (padrão desde 17/12/2026, CAMP_CANCELA): menos no gap, a ordem é cancelada se o preço perde a mínima do candle do
+  sinal antes de chegar ao gatilho (no inside, a mínima do próprio inside).
 Saídas (cada teste roda com todas): topo (último topo diário acima da entrada, senão 2R), 2R, 3R,
   sinal (qualquer gatilho de venda espelhado formado depois da entrada), stoch (Slow Stoch 14/3 %K > 80 no fechamento).
   Variantes do Slow Stoch (%K no fechamento; sufixo _14 = 14/3, _8 = 8/3; "na entrada" = %K do último candle fechado antes dela):
@@ -60,14 +62,20 @@ GAP_PIOR = os.environ.get('CAMP_GAP') == 'pior'
 # CAMP_GAP=1h ou 15m: resolve o dia da entrada com barras intradiárias (data/<TICKER>/h1.csv ou m15.csv), em todos os
 # gatilhos: barra da entrada, mínima conhecida até ela (stop do gap) e stop/alvo no resto do dia. Dias sem dado intradiário
 # seguem a convenção diária. Sufixo _pior (1h_pior, 15m_pior): dentro da barra da entrada a mínima vem sempre depois dela.
-_MODE = os.environ.get('CAMP_GAP', '5m_gap')   # padrão desde 10/12/2026 (antes o diário; CAMP_GAP=diario volta a ele)
+_MODE = os.environ.get('CAMP_GAP', '5m')   # padrão desde 17/12/2026 (antes 5m_gap, desde 10/12/2026, e o diário; CAMP_GAP=diario volta a ele)
 if _MODE == 'diario': _MODE = ''
-INTRA = {'1h': 'h1.csv', '15m': 'm15.csv', '1h_gap': 'h1.csv', '5m_gap': 'm5_ibkr.csv'}.get(_MODE.replace('_pior', ''))
+INTRA = {'1h': 'h1.csv', '15m': 'm15.csv', '1h_gap': 'h1.csv', '5m_gap': 'm5_ibkr.csv', '5m': 'm5_ibkr.csv'}.get(_MODE.replace('_pior', ''))
 INTRA_SO_GAP = _MODE in ('1h_gap', '5m_gap')   # check de 09/12/2026: intradiário só no dia da entrada do gap; os outros gatilhos seguem o diário
 # 5m_gap (09/12/2026): barras de 5 min da IBKR (src/import_ibkr.py, só pregão regular) dão só a ORDEM dos preços no dia da
 # entrada do gap; preços (entrada, stop, máxima/mínima do dia) continuam os do diário do TradingView. O stop no dia da entrada
 # só acontece se a mínima do diário chega ao stop E alguma barra de 5 min depois da entrada chega a ele.
-INTRA_ORDEM = _MODE == '5m_gap'
+# 5m (padrão desde 17/12/2026): o mesmo em TODOS os gatilhos; o gap fica idêntico ao 5m_gap. Nos outros, stop e alvo no dia da
+# entrada seguem a ordem das barras de 5 min (o que veio primeiro).
+INTRA_ORDEM = _MODE in ('5m_gap', '5m')
+# CAMP_CANCELA=1 (padrão desde 17/12/2026, escolha do usuário; CAMP_CANCELA=0 volta à regra antiga): menos no gap, a ordem de compra é cancelada se o preço perde a mínima do candle do
+# sinal (o candle cuja máxima é o gatilho; no inside, o próprio inside, não o candle-mãe) antes de chegar ao gatilho.
+# Ordem pelo 5 min quando há barras do dia (CAMP_GAP=5m); sem elas, convenção diária (alta O->L->H, baixa O->H->L).
+CANCELA = os.environ.get('CAMP_CANCELA', '1') not in ('', '0')
 INTRA_PIOR = _MODE.endswith('_pior') and INTRA is not None
 FIB = float(os.environ.get('CAMP_FIB', '0.14'))   # folga do stop: mínima - FIB x amplitude do candle de referência
 GAP_STOP = os.environ.get('CAMP_GAP_STOP', 'pct1')   # padrão desde 06/12/2026 (antes 'atual')
@@ -140,6 +148,23 @@ def entry_1h(B, trig):
             return k, px, lsf
         lsf = min(lsf, l)
     return None
+
+def perdeu_antes(d, e, trig, low, B, hk):
+    """True se, no dia e, o preço perde low antes de chegar ao gatilho (mesma barra: alta O->L->H, baixa O->H->L)"""
+    o, h, l, c = d['o'][e], d['h'][e], d['l'][e], d['c'][e]
+    if o >= trig or l >= low: return False   # abriu no gatilho ou acima, ou nunca perdeu a mínima (preços do diário)
+    if o < low: return True
+    if B is None: return c >= o
+    if hk and B[:hk, 2].min() < low: return True
+    bo, _, bl, bc = B[hk]
+    return bool(bo < low or (bo < trig and bc >= bo and bl < low))
+
+def ordem_cancelada(d, e, trig, low, B, hk):
+    """(barra da entrada, cancelada?) de um gatilho que não é o gap, no dia e que chega a trig; low = mínima do candle do sinal"""
+    if B is not None and INTRA_ORDEM:
+        if hk is None: hk = int(np.argmax(B[:, 1]))   # 5 min não chega ao gatilho do diário: barra da máxima
+        if d['o'][e] >= trig: hk = 0   # entrou na abertura
+    return hk, CANCELA and perdeu_antes(d, e, trig, low, B, hk)
 
 def signals(d, side):
     """side = 1: compras; -1: vendas (espelho). Lista de (kind, s, gatilho, stop, janela de pregões)."""
@@ -221,6 +246,9 @@ def candidates(d, buys, kinds, start_date):
                     if not INTRA_ORDEM: px = px1
                     if kind == 'gap' and not INTRA_ORDEM: st = px * 0.99 if GAP_STOP == 'pct1' else lsf - FIB * (px - lsf)
                 elif kind == 'gap' and GAP_STOP == 'intra': st = None   # sem 1h nesse dia: fora do teste
+                if kind != 'gap':
+                    hk, canc = ordem_cancelada(d, e, trig, l[s], B, hk)
+                    if canc: break
                 fundo = kind == 'gap' and GAP_FUNDO and o[e] < 0.99 * l[s]   # abriu mais de 1% abaixo da mínima anterior
                 if fundo: st = lsf if (B is not None and r is not None) else (l[e] if c[e] >= o[e] else o[e])
                 if st is not None and st == st and d['date'][e] >= start_date and dev[e] and d['trend'][e - 1] and st < px:
@@ -236,7 +264,7 @@ def trade(d, cand, exit_kind, sells_by_bar):
     risk = px - st
     tg = {'topo': last_top_above(d, px, e) or px + 2 * risk, '2R': px + 2 * risk, '3R': px + 3 * risk}.get(exit_kind)
     if kind == 'gap' and GAP_STOP in ('fases', 'fech', 'meio'): x = sim_gap_fases(d, e, px, st, tg, exit_kind, sells_by_bar)
-    else: x = sim(d, e, px, st, tg, exit_kind, sells_by_bar, hk)
+    else: x = sim(d, e, px, st, tg, exit_kind, sells_by_bar, hk, kind != 'gap')
     if x is None: return None
     xd, xp, why = x
     return dict(trig=kind, sbar=s, ebar=e, xbar=xd, edate=d['date'][e], xdate=d['date'][xd], entry=px, stop_px=st, tgt_px=tg, exit=xp, reason=why)
@@ -255,11 +283,17 @@ def bar_path(o, h, l, c, px=None):
     if px is None or o >= px: return [l, h] if c >= o else [h, l]
     return [h] if c >= o and not INTRA_PIOR else [h, l]
 
-def sim(d, e, px, st, tg, exit_kind, sells_by_bar, hk=None):
+def sim(d, e, px, st, tg, exit_kind, sells_by_bar, hk=None, em_ordem=False):
     o, h, l, c, k = d['o'], d['h'], d['l'], d['c'], d['k']; n = len(c)
     if hk is not None and INTRA_ORDEM:   # 5m_gap: ordem pelo 5 min, preços pelo diário
         B = d['h1'][d['date'][e]]
-        if l[e] <= st:
+        if em_ordem:   # todos menos o gap: vale o que veio primeiro, stop ou alvo
+            for i in range(hk, len(B)):
+                ho, hh, hl, hc = B[i]
+                for p in ([ho] if i > hk else []) + bar_path(ho, hh, hl, hc, px if i == hk and o[e] < px else None):
+                    if p <= st and l[e] <= st: return e, st, 'stop'
+                    if tg is not None and p >= tg and h[e] >= tg: return e, tg, 'alvo'
+        elif l[e] <= st:
             for i in range(hk, len(B)):
                 ho, hh, hl, hc = B[i]
                 if any(p <= st for p in ([ho] if i > hk else []) + bar_path(ho, hh, hl, hc, px if i == hk else None)):

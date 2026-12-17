@@ -18,6 +18,7 @@ from split import is_dev
 from lens_estados import carrega as lens_carrega
 
 # carteira 5k com redução e pool de 5 ações entre as 34 da lista US Stocks (sem RDVT, KO, PM e DELL desde 12/12/2026), filtro MM50 + LENS fora de baixa, gap pelo 5 min
+# (17/12/2026: 5 min em todos os gatilhos e ordem cancelada se perde a mínima do sinal antes do gatilho, padrões de campanhas.py)
 # (14/12/2026: setups escolhidos pelo usuário, banca de 5k; antes, 12/12: ssi+trapmm+gap r90, inside+trapmm+gap r80 e gap r80 em 10k)
 CART = ('carteira5k-r70:inside+trapmm+gap:sinal,carteira5k-r40:bvi+ssi+trapmm+gap:stoch95_14,carteira5k-r70:inside+ssi+gap:sinal,'
         'carteira5k-r70:inside+gap:sinal')

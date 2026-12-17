@@ -418,6 +418,8 @@ Em D, o benchmark do pool quase não muda: o ganho vem de cortar os trades perde
 
 ### Setups do editor desde 14/12/2026 (escolhidos pelo usuário, banca de 5k)
 
+Com o cancelamento (padrão desde 17/12/2026), no período todo, na ordem da tabela: +731% (29%), +691% (31%), +667% (34%) e +668% (29%). A tabela é da regra anterior.
+
 Pool de 5 entre as 34 ações, banca única de 5.000 USD, quantidade pelo preço da ordem (retorno em % de 5.000, DD):
 
 | Setup | Saída | Risco | D | R | Período todo |
@@ -428,6 +430,22 @@ Pool de 5 entre as 34 ações, banca única de 5.000 USD, quantidade pelo preço
 | Inside + Gap | `sinal` | 70 | +314% (22%) | +278% (46%) | +646% (32%) |
 
 Benchmark do pool: D 263%, R 241%, período todo 490% (desde 11/11/2011). Varredura completa com banca de 5k em `results/campanhas_carteira5k_risco_15anos_pool5_5m_sem4_qtdordem_5k*.xlsx`. A carteira real usa o Inside + Trap MM50 + Gap, risco 70, desde 15/12/2026.
+
+### 5 min em todos os gatilhos e ordem cancelada (17/12/2026; padrão a partir desta data)
+
+`CAMP_GAP=5m` usa o 5 min da IBKR para a ordem dos preços no dia da entrada em todos os gatilhos (antes só no gap, que fica igual). `CAMP_CANCELA=1`: menos no gap, a compra é cancelada se o preço perde a mínima do candle do sinal (no inside, o próprio inside) antes de chegar ao gatilho. Varredura completa (32.004 testes, banca 5k, período todo desde 11/11/2011, dados até 11/12/2026), arquivos com `_5mtodos_ALL` e `_5mtodos_cancela_ALL`.
+
+| | Atual | Só 5 min em todos | 5 min + cancelamento |
+|---|---|---|---|
+| Mediana de todas (DD) | 460% (84%) | 462% (84%) | 461% (80%) |
+| Mediana com gap / sem gap | 669 / 323% | 669 / 322% | 692 / 303% |
+| 20 melhores com DD até 35% | 653% (32%) | 652% (32%) | 686% (32%) |
+| Inside + Trap MM50 + Gap, `sinal`, r70 | 679% (35%) | 679% (35%) | 691% (31%) |
+| BVI + SSI + Trap MM50 + Gap, `stoch95_14`, r40 | 769% (32%) | 765% (32%) | 731% (29%) |
+
+Benchmark do pool: 490%. **Adotado pelo usuário em 17/12/2026** no backtest, no scan, no e-mail e no indicador (`CAMP_GAP=5m_gap CAMP_CANCELA=0` volta à regra antiga). O 5 min sozinho quase não muda nada; o efeito vem do cancelamento, que corta de 6% a 17% das entradas conforme o gatilho. Com saída `sinal` e risco 70, os trades cancelados de Inside perdiam (161 trades, −825 USD); os de 123 e Trap ganhavam.
+
+Entradas entre 15/12 e 5/1 (15 janelas, 20 melhores com DD até 35% no teste novo): média de 9,6 USD por trade contra 20,6 no resto do ano, 7 janelas positivas e 8 negativas. Inside + Trap MM50 + Gap r70 `sinal`: −92 USD no total, por causa de 2018/19 (−733 USD).
 
 ### Setups do editor de 12/12 a 14/12/2026 (escolhidos pelo usuário)
 
@@ -445,11 +463,12 @@ Desde 14/12/2026 (escolha do usuário) a quantidade sai do preço e do stop da *
 
 ## Carteira real (desde 14/12/2026)
 
-O usuário opera manualmente, a partir dos alertas, a estratégia **Inside + Trap MM50 + Gap, risco 70 USD (59,5–80,5), saída `sinal`**, com banca de 5.000 USD e o pool de 5 entre as 34 ações (desde 15/12/2026, escolha do usuário; em 14/12/2026 foi SSI + Trap MM50 + Gap risco 90 com banca de 10.000 de manhã e BVI + SSI + Trap MM50 + Gap risco 40 `stoch95_14` à tarde, sem nenhuma execução registrada). Banca 5k, período todo: +679% (DD 35%), nenhum ano negativo; D +347% (24%), R +275% (52%); benchmark do pool 490%. As regras são as mesmas do backtest (`campanhas.py`, `carteira.py`, `pool.py`); só os dados mudam (`MONTHS=ALL`).
+O usuário opera manualmente, a partir dos alertas, a estratégia **Inside + Trap MM50 + Gap, risco 70 USD (59,5–80,5), saída `sinal`**, com banca de 5.000 USD e o pool de 5 entre as 34 ações (desde 15/12/2026, escolha do usuário; em 14/12/2026 foi SSI + Trap MM50 + Gap risco 90 com banca de 10.000 de manhã e BVI + SSI + Trap MM50 + Gap risco 40 `stoch95_14` à tarde, sem nenhuma execução registrada). Banca 5k, período todo, com o cancelamento de 17/12/2026: +691% (DD 31%), nenhum ano negativo (antes +679%, DD 35%); benchmark do pool 490%. As regras são as mesmas do backtest (`campanhas.py`, `carteira.py`, `pool.py`); só os dados mudam (`MONTHS=ALL`).
 
 - **Onde roda** (desde 13/12/2026): três tarefas agendadas na nuvem do Claude Code, de segunda a sexta às 7:50 (pré, para chegar 1h30 antes da abertura; era 9:00 até 16/12/2026), 15:30 e 16:30 de Nova York (`CRON_TZ=America/New_York`, então o horário de verão americano já é seguido; em Brasília dá 9:50, 17:30 e 18:30 até março). Cada tarefa clona este repositório e o privado `remor61/trade-alert-dados` (dados, posições, cache do LENS, relatórios e o pacote LENS), segue `scripts/scan_nuvem.md` (passos em `scripts/nuvem.sh`), manda um e-mail pelo Gmail e faz commit no repositório de dados. E-mail em HTML (`src/email_alerta.py`, desde 14/12/2026): o que fazer, ordens em cartões, posições com régua de R e a venda stop do próximo pregão, gráfico da banca e o pool; no Pós também o resultado do dia (só o que foi registrado) e as trocas do pool. Tema escuro e valores em USD desde 15/12/2026. Assunto curto: etiqueta, momento, data e resumo, por exemplo `[AÇÃO] Pré 14/12 · 2 ordens + 5 gaps`. `[AÇÃO]` quando há ordem a enviar, venda, stop a conferir ou compra a registrar; `[ok]` quando não há nada; `[ERRO]` quando faltam dados ou um passo falhou. As tarefas locais do app ficaram desligadas. Antes de rodar algo local, dê `git pull` no repositório de dados.
 - **Scans** (`scripts/nuvem.sh scan pre|fim|pos`, que chama `python src/alerta.py --momento ...`). Relatórios em `results/alertas/` do repositório de dados.
   - `pre`: pool do último fechamento, ordens de compra do dia (compra stop 0,01 acima do gatilho, stop, quantidade), gap condicional, stop e venda stop do dia das posições abertas.
+  - Cancelamento (desde 17/12/2026): Inside e Trap MM50 trazem a mínima do candle do sinal; se a ação a perde antes de comprar (ou abre abaixo), o usuário cancela a ordem. O scan não acompanha o preço durante o dia: no `fim` ele avisa `CANCELAR` ou, se o dia chegou ao gatilho e também perdeu a mínima, que não sabe o que veio primeiro.
   - `fim`: candle em formação; vendas stop e compras atingidas, posições que abriram abaixo do nível de venda (vender no fechamento), pool provisório.
   - `pos`: pool com o fechamento, ordens de compra e de venda de amanhã e o indicador do TradingView atualizado.
   - Saída por sinal: qualquer gatilho de venda espelhado formado desde o candle da compra vira venda stop 0,01 abaixo da mínima dele, só no pregão seguinte (trap: dois, se o seguinte ficar dentro dele). Se abrir acima da máxima da véspera, a venda stop sobe para essa máxima − 0,01. Vale a mais alta entre elas e o stop. Se abrir no nível de venda ou abaixo, o backtest vende no fechamento; uma ordem stop na corretora executaria na abertura.

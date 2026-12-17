@@ -3,7 +3,7 @@
 Para cada pregão t do período, grava os dados cortados em t numa pasta temporária, roda alerta.scan('pos') como se fosse
 aquele dia e simula o usuário seguindo o scan:
   1. no pregão t executa as ordens do scan de t-1: compra stop atingida (máxima >= gatilho; gap só se abrir abaixo da
-     mínima de t-1), preço = max(abertura, gatilho), quantidade = a do scan limitada pelo caixa (alerta.caixa) na hora;
+     mínima de t-1; Inside e Trap MM50 canceladas se perdem a mínima do sinal antes, pelo 5 min), preço = max(abertura, gatilho), quantidade = a do scan limitada pelo caixa (alerta.caixa) na hora;
      entre ações, a ordem da lista do pool; na mesma ação, a de menor preço; registra com alerta.registra_compra;
   2. stops e vendas stop por sinal do scan de t-1 (corretora; as vendas do dia são registradas depois das compras do dia, então o caixa delas só vale amanhã,
      como no backtest): no dia da entrada, a convenção do backtest (src/campanhas.sim: diário; gap com a ordem das barras
@@ -82,26 +82,29 @@ def main():
     for n, t in enumerate(dias):
         # 1. ordens do scan de ontem
         hits = {}
-        for sym, kind, px, st, q, q2, cond in ordens:
+        for sym, kind, px, st, q, q2, cond, canc in ordens:
             if sym in abertas or not dev(t): continue
             d = D[sym]; e = ix[sym].get(t)
             if e is None: continue
             o, h, l = d['o'][e], d['h'][e], d['l'][e]
             if h < px or (kind == 'gap' and not o < px - 0.01): continue
+            B = d['h1'].get(t); hk = None   # 5 min: barra da entrada e, menos no gap, ordem cancelada (perdeu a mínima antes)
+            if B is not None and (r := C.entry_1h(B, px)) is not None: hk = r[0]
+            if kind != 'gap':
+                hk, fora = C.ordem_cancelada(d, e, px, canc, B, hk)
+                if fora: continue
             fill = max(o, px)
-            hits.setdefault(sym, []).append((fill, C.KINDS.index(kind), kind, px, st, q))
+            hits.setdefault(sym, []).append((fill, C.KINDS.index(kind), kind, px, st, q, hk))
         no_dia = []   # stops no dia da entrada: registrados depois de todas as compras do dia (o caixa só volta amanhã)
         for sym in [s for s in syms if s in hits]:
-            fill, _, kind, px, st, q = min(hits[sym])
+            fill, _, kind, px, st, q, hk = min(hits[sym], key=lambda x: x[:2])
             if st >= fill: continue
             if QTD_EXEC: q = A.qtd(fill, st, 0)[0]   # quantidade recalculada pelo preço executado (como o backtest)
             livre = A.caixa()[0]; qq = min(q, int(livre // fill))
             if qq < 1: log.append(dict(sym=sym, data=t, evento='sem caixa', gatilho=kind)); continue
             A.registra_compra(sym, qq, fill, st, kind, str(t))
-            d = D[sym]; e = ix[sym][t]; hk = None
-            B = d['h1'].get(t) if kind == 'gap' else None
-            if B is not None and (r := C.entry_1h(B, px)) is not None: hk = r[0]
-            x = C.sim(d, e, fill, st, None, A.SAIDA, {}, hk)
+            d = D[sym]; e = ix[sym][t]
+            x = C.sim(d, e, fill, st, None, A.SAIDA, {}, hk, kind != 'gap')
             abertas[sym] = (e, st, q != qq)
             if x is not None and x[0] == e: no_dia.append((sym, float(x[1])))
         for sym, px in no_dia: A.registra_venda(sym, px, str(t), 'stop no dia'); abertas.pop(sym)

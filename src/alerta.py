@@ -9,6 +9,10 @@ Momentos (horário de Nova York; o padrão vem do relógio):
        atingidas hoje, posições a vender no fechamento (abriu abaixo da venda stop) e o pool provisório.
   pos  depois do fechamento: pool atualizado com o fechamento do dia e as ordens de compra e de venda de amanhã.
 
+Cancelamento (desde 17/12/2026, campanhas.CANCELA): a compra do Inside e do Trap MM50 é cancelada se o preço perde a mínima do
+candle do sinal antes de chegar ao gatilho (também se abrir abaixo dela). O gap não muda. O scan só vê o candle diário: quando
+o dia chegou ao gatilho e também perdeu a mínima, sem abrir fora da faixa, ele avisa que não sabe o que veio primeiro.
+
 Saída por sinal (campanhas.sim_after): qualquer gatilho de venda espelhado (os 7 de campanhas.py) formado num candle desde
 o da entrada vira uma venda stop 0,01 abaixo da mínima desse candle, válida só no pregão seguinte (no trap, dois). Gap de
 alta: se abrir acima da máxima da véspera, a venda stop sobe para essa máxima - 0,01. Vale a mais alta entre elas e o stop.
@@ -115,14 +119,24 @@ def nivel_venda(d, e, j, st):
     return down, 'stop' if down == st else 'sinal'
 
 def ordens(sym, d, s):
-    """ordens de compra para o pregão seguinte a s (último candle fechado): [(gatilho, preço de entrada, stop, condição)]"""
+    """ordens de compra para o pregão seguinte a s (último candle fechado): [(gatilho, preço de entrada, stop, condição, cancelamento | None)]"""
     o, h, l = d['o'], d['h'], d['l']
     out = []
     for kind, s0, trig, stop, win in C.signals(d, 1):   # d só tem candles fechados: s é o último
-        if kind in KINDS and kind != 'gap' and s0 == s: out.append((kind, trig, stop, ''))
+        if kind in KINDS and kind != 'gap' and s0 == s: out.append((kind, trig, stop, '', float(l[s]) if C.CANCELA else None))
     trig = l[s] + 0.01   # gap: só se abrir abaixo da mínima de hoje; compra quando voltar à mínima + 0,01
-    out.append(('gap', trig, trig * 0.99, f'só se abrir abaixo de {fmt(l[s])}'))
+    out.append(('gap', trig, trig * 0.99, f'só se abrir abaixo de {fmt(l[s])}', None))
     return sorted(out, key=lambda x: x[1])
+
+def estado_ordem(x, kind, px, canc):
+    """ordem de compra no candle diário x (o, h, l): 'atingida', 'cancelada', 'duvida' (chegou ao gatilho e perdeu a mínima, ordem
+    desconhecida) ou 'nao'"""
+    if kind == 'gap': return 'atingida' if x.h >= px and x.o < px - 0.01 else 'nao'
+    if x.o >= px: return 'atingida'
+    perdeu = canc is not None and x.l < canc
+    if canc is not None and x.o < canc: return 'cancelada'
+    if x.h >= px: return 'duvida' if perdeu else 'atingida'
+    return 'cancelada' if perdeu else 'nao'
 
 def qtd(px, st, livre):
     q = int(shares(px, st, RISCO, RLO, RHI, POS_MAX))
@@ -157,9 +171,10 @@ def resultado_dia(D, PM, fech, P, T):
         x = df[df.date == fech].iloc[0]; c = df[df.date < fech].reset_index(drop=True); c.attrs['sym'] = sym.replace('.', '_')
         d = C.prep(c)
         if not d['trend'][len(c) - 1]: continue
-        for kind, px, st, _ in ordens(sym, d, len(c) - 1):
-            if st < px and qtd(px, st, 1e9)[0] >= 1 and x.h >= px and (kind != 'gap' or x.o < px - 0.01):
-                sem.append(dict(sym=sym, setup=NOME[kind], preco=float(px))); break
+        for kind, px, st, _, canc in ordens(sym, d, len(c) - 1):
+            est = estado_ordem(x, kind, px, canc)
+            if st < px and qtd(px, st, 1e9)[0] >= 1 and est in ('atingida', 'duvida'):
+                sem.append(dict(sym=sym, setup=NOME[kind], preco=float(px), cancela=canc if est == 'duvida' else None)); break
     return dict(data=fech, vendas=vendas, abertas=abertas, sem_registro=sem)
 
 # ---------- scan ----------
@@ -262,25 +277,30 @@ def scan(momento, agora=None, quieto=False):
         d = C.prep(df); s = len(df) - 1
         if not d['trend'][s]:
             linhas.append(f'- {sym}: sem ordem (filtro: MM50 não sobe ou LENS em baixa no fechamento de {fech:%d/%m}).'); continue
-        for kind, px, st, cond in ordens(sym, d, s):
+        for kind, px, st, cond, canc in ordens(sym, d, s):
             if st >= px: continue
             q, q2 = qtd(px, st, livre)
-            ped.append((sym, kind, px, st, q, q2, cond))
+            ped.append((sym, kind, px, st, q, q2, cond, canc))
     if not ped: linhas.append('Nenhuma.')
-    for sym, kind, px, st, q, q2, cond in ped:
+    for sym, kind, px, st, q, q2, cond, canc in ped:
         txt = f'- **{sym} — {NOME[kind]}**: compra stop {fmt(px)}' + (f' ({cond})' if cond else '') + f', stop {fmt(st)}, '
         txt += f'**{q} ações** (risco {q * (px - st):.0f} USD, posição {fmt(q * px)} USD)'
         if q2 < q: txt += f'; caixa livre só paga **{q2}**' if q2 >= 1 else '; **sem caixa para 1 ação**'
         txt += '.'
-        hit = None
+        if canc is not None: txt += f' Cancelar se perder {fmt(canc)} antes de comprar (ou se abrir abaixo).'
+        hit = est = None
         if parcial and ult > fech:   # já tem candle do dia: foi atingida?
             row = D[sym][D[sym].date == ult].iloc[0]
-            hit = row.h >= px and (kind != 'gap' or row.o < px - 0.01)
-            txt += f' Hoje: máx. {fmt(row.h)}' + (' → **ordem atingida, registre a compra se executou**' if hit else ' (não atingida)')
-            if hit: resumo.append(f'{sym} {NOME[kind]} atingida')
+            est = estado_ordem(row, kind, px, canc); hit = est in ('atingida', 'duvida')
+            txt += f' Hoje: máx. {fmt(row.h)}, mín. {fmt(row.l)}' + {
+                'atingida': ' → **ordem atingida, registre a compra se executou**', 'nao': ' (não atingida)',
+                'duvida': ' → **chegou ao gatilho e também perdeu a mínima: só vale se a compra veio antes. Se executou, registre**',
+                'cancelada': ' → **perdeu a mínima antes do gatilho: cancele a ordem se ainda está na corretora**'}[est]
+            if hit: resumo.append(f'{sym} {NOME[kind]} atingida' + (' (conferir cancelamento)' if est == 'duvida' else ''))
+            if est == 'cancelada': resumo.append(f'cancelar {sym} {NOME[kind]}')
         linhas.append(txt)
         ord_info.append(dict(sym=sym, setup=NOME[kind], gap=kind == 'gap', preco=px, stop=st, qtd=q, qtd_caixa=q2,
-                             condicao=cond, atingida=hit))
+                             condicao=cond, atingida=hit, cancela=canc, estado=est))
     novos = [p for p in ped if p[1] != 'gap']
     if novos and not parcial: resumo.append('ordens: ' + ', '.join(f'{p[0]} {NOME[p[1]]} {fmt(p[2])} x{p[4]}' for p in novos))
     if len(ped) > 1: linhas.append('\nCaixa compartilhado: se mais de uma ordem executar, a segunda usa o caixa que sobrar (o backtest reduz a quantidade).')

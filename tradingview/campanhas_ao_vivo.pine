@@ -10,7 +10,9 @@
 // TRADES: simula os trades do setup da carteira real (Inside + Trap MM50 + Gap, saída por sinal) na ação do gráfico, com as
 //   regras de src/campanhas.py e sem limite de caixa, desde 01/01/2026 (início do LENS e do pool embutidos). "►" = compra;
 //   linha vermelha em degraus = nível de venda de cada pregão (stop ou venda stop por sinal); etiqueta = saída, motivo e
-//   resultado. No dia da compra do gap, a ordem dos preços vem das barras de 5 min do TradingView, quando existem.
+//   resultado. No dia da compra, a ordem dos preços vem das barras de 5 min do TradingView, quando existem.
+//   Cancelamento (desde 17/12/2026): Inside e Trap MM50 não entram se o preço perde a mínima do candle do sinal antes de chegar
+//   ao gatilho (pelo 5 min; sem ele, candle de alta = mínima antes da máxima). "x" = ordem cancelada.
 // Faixa embaixo: LENS de cada dia (lido só com as velas até ele). Fundo azul: ação no pool no fechamento.
 indicator("Campanhas ao vivo", overlay = true, max_lines_count = 500, max_labels_count = 500, max_bars_back = 300)
 
@@ -189,23 +191,50 @@ if bar_index > 55
 
 // ---------- trades do setup: Inside + Trap MM50 + Gap, saída por sinal ----------
 [lo5, lh5, ll5, lc5] = request.security_lower_tf(syminfo.tickerid, timeframe.isdaily ? "5" : timeframe.period, [open, high, low, close])
-// stop no próprio dia da compra (campanhas.sim): diário (alta: abertura, mínima, máxima; baixa: abertura, máxima, mínima);
-// no gap, só se a mínima do dia chega ao stop e alguma barra de 5 min depois da compra também chega
+// barra de 5 min da compra: a primeira que chega ao gatilho; nenhuma chega (só o diário): a da máxima, menos no gap; -1 = sem 5 min
+barraCompra(float trig, bool ehGap) =>
+    int hk = -1
+    if timeframe.isdaily and lh5.size() > 0
+        if not ehGap and open >= trig
+            hk := 0
+        else
+            for i = 0 to lh5.size() - 1
+                if lh5.get(i) >= trig
+                    hk := i
+                    break
+            if hk < 0 and not ehGap
+                hk := lh5.indexof(lh5.max())
+    hk
+// ordem cancelada (campanhas.perdeu_antes): perdeu a mínima do candle do sinal (lowS) antes de chegar ao gatilho
+perdeuAntes(float trig, float lowS) =>
+    bool out = false
+    if open < trig and low < lowS
+        int hk = barraCompra(trig, false)
+        if open < lowS
+            out := true
+        else if hk < 0
+            out := close >= open
+        else
+            if hk > 0
+                for i = 0 to hk - 1
+                    if ll5.get(i) < lowS
+                        out := true
+                        break
+            if not out
+                out := lo5.get(hk) < lowS or (lo5.get(hk) < trig and lc5.get(hk) >= lo5.get(hk) and ll5.get(hk) < lowS)
+    out
+// stop no próprio dia da compra (campanhas.sim): só se a mínima do dia chega ao stop e alguma barra de 5 min depois da compra
+// também chega; sem 5 min, o diário (alta: abertura, mínima, máxima; baixa: abertura, máxima, mínima)
 stopNoDia(float px, float stp, float trig, bool ehGap) =>
     bool hit = (low <= stp and (open >= px or close < open)) or close <= stp
-    int hk = -1
-    if ehGap and timeframe.isdaily and lh5.size() > 0
-        for i = 0 to lh5.size() - 1
-            if lh5.get(i) >= trig
-                hk := i
-                break
-        if hk >= 0
-            hit := false
-            if low <= stp
-                for i = hk to lh5.size() - 1
-                    if ll5.get(i) <= stp and (i > hk or lo5.get(i) >= px or lc5.get(i) < lo5.get(i))
-                        hit := true
-                        break
+    int hk = barraCompra(trig, ehGap)
+    if hk >= 0
+        hit := false
+        if low <= stp
+            for i = hk to lh5.size() - 1
+                if ll5.get(i) <= stp and (i > hk or lo5.get(i) >= px or lc5.get(i) < lo5.get(i))
+                    hit := true
+                    break
     hit
 bool sv1 = sv[1]
 string svN1 = svNome[1]
@@ -258,12 +287,16 @@ else if filtroOntem and bar_index > 56
     float tg = na
     string nm = ""
     float tr1 = high[1] + TK
-    if inOntem and high >= tr1 and stInOntem < math.max(open, tr1)
+    bool canc = (inOntem or tmOntem) and perdeuAntes(tr1, low[1])
+    if canc and showTrades
+        label.new(bar_index, low, "x", color = color.new(color.gray, 100), textcolor = color.gray, style = label.style_label_up, size = size.small,
+             tooltip = "Ordem cancelada: perdeu a mínima de " + str.tostring(low[1], format.mintick) + " antes do gatilho de " + str.tostring(tr1, format.mintick))
+    if inOntem and not canc and high >= tr1 and stInOntem < math.max(open, tr1)
         px := math.max(open, tr1)
         s0 := stInOntem
         tg := tr1
         nm := "Inside"
-    if tmOntem and high >= tr1 and stTmOntem < math.max(open, tr1) and (na(px) or math.max(open, tr1) < px)
+    if tmOntem and not canc and high >= tr1 and stTmOntem < math.max(open, tr1) and (na(px) or math.max(open, tr1) < px)
         px := math.max(open, tr1)
         s0 := stTmOntem
         tg := tr1
@@ -344,10 +377,10 @@ if showTab and barstate.islast
         linha(3, "Estratégia: Inside + Trap MM50 + Gap · risco 70 USD por trade · banca 5.000 USD", bold = true)
         linha(4, "Filtro: no pool, MM50 subindo (vs. 4 pregões) e LENS fora de BAIXA,\ntudo no fechamento do candle do gatilho", sz = size.small)
         regra(5, "Gatilho", "Entrada", "Stop")
-        regra(6, "Inside", "máxima e mínima dentro do candle anterior;\ncompra stop máx. + 0,01 no pregão seguinte", "mínima − 14% da amplitude\ndo candle anterior")
-        regra(7, "Trap MM50", "mínima toca a MM50, fecha acima e fechou acima ontem;\ncompra stop máx. + 0,01 no pregão seguinte", "mínima − 14% da\namplitude do candle")
+        regra(6, "Inside", "máxima e mínima dentro do candle anterior;\ncompra stop máx. + 0,01 no pregão seguinte (*)", "mínima − 14% da amplitude\ndo candle anterior")
+        regra(7, "Trap MM50", "mínima toca a MM50, fecha acima e fechou acima ontem;\ncompra stop máx. + 0,01 no pregão seguinte (*)", "mínima − 14% da\namplitude do candle")
         regra(8, "Gap", "abre abaixo da mínima de ontem: compra stop na\nmínima de ontem + 0,01, só no dia", "entrada − 1%")
-        linha(9, "Saída por sinal: qualquer gatilho de venda (os 7 espelhados) formado desde o candle da compra vira\nvenda stop na mínima dele − 0,01, só no pregão seguinte. Se abrir acima da máxima de ontem: venda stop\nnessa máxima − 0,01. Se abrir abaixo do nível de venda: vende no fechamento. Limite de 260 pregões.", sz = size.small)
+        linha(9, "(*) Cancelar a compra se perder a mínima do candle do gatilho antes de ela executar.\nSaída por sinal: qualquer gatilho de venda (os 7 espelhados) formado desde o candle da compra vira\nvenda stop na mínima dele − 0,01, só no pregão seguinte. Se abrir acima da máxima de ontem: venda stop\nnessa máxima − 0,01. Se abrir abaixo do nível de venda: vende no fechamento. Limite de 260 pregões.", sz = size.small)
     linha(10, "Próximo pregão (" + syminfo.ticker + "):", bold = true)
     if pos
         linha(11, "Trade aberto no backtest: " + eNm + " " + str.format_time(eT, "dd/MM", syminfo.timezone) + " a " + fmtp(ePx) + " · stop " + fmtp(eSt), sz = size.small)
@@ -361,10 +394,10 @@ if showTab and barstate.islast
     else
         int r = 11
         if f.get(1)
-            linha(r, "Inside  compra stop " + fmtp(high + TK) + " · stop " + fmtp(st.get(1)), cIn, size.small)
+            linha(r, "Inside  compra stop " + fmtp(high + TK) + " · stop " + fmtp(st.get(1)) + " · cancelar se perder " + fmtp(low), cIn, size.small)
             r += 1
         if f.get(5)
-            linha(r, "Trap MM50  compra stop " + fmtp(high + TK) + " · stop " + fmtp(st.get(5)), cTmm, size.small)
+            linha(r, "Trap MM50  compra stop " + fmtp(high + TK) + " · stop " + fmtp(st.get(5)) + " · cancelar se perder " + fmtp(low), cTmm, size.small)
             r += 1
         linha(r, "Gap  se abrir < " + fmtp(low) + ": compra stop " + fmtp(low + TK) + " · stop " + fmtp((low + TK) * 0.99), cGap, size.small)
 

@@ -1,6 +1,6 @@
 # Scan ao vivo na nuvem (instruções para as tarefas agendadas)
 
-Responda em português. Você é o scan ao vivo da carteira real do usuário (estratégia Campanhas: Inside + Trap MM50 + Gap, risco 70 USD, saída por sinal de venda, banca 5.000 USD, pool de 5 entre 34 ações). As regras estão no código; NÃO mude código nem regras, só rode. Não é recomendação de investimento: são as saídas mecânicas das regras do próprio usuário. Nunca envie ordens nem mexa em corretora. Nunca digite preços à mão: eles só entram pelos scripts, que leem as respostas do TradingView dos logs.
+Responda em português. Você é o scan ao vivo da carteira real do usuário (estratégia Campanhas: Inside + Trap MM50 + Gap, risco 70 USD, saída por sinal de venda, compra cancelada se perder a mínima do candle do sinal antes do gatilho, banca 5.000 USD, pool de 5 entre 34 ações). As regras estão no código; NÃO mude código nem regras, só rode. Não é recomendação de investimento: são as saídas mecânicas das regras do próprio usuário. Nunca envie ordens nem mexa em corretora. Nunca digite preços à mão: eles só entram pelos scripts, que leem as respostas do TradingView dos logs.
 
 MOMENTO deste scan: o que a tarefa disser (pre, fim ou pos).
 
@@ -21,7 +21,7 @@ Passos:
 6. Só no momento pos: `scripts/nuvem.sh indicador`. Leia o id em ../trade-alert-dados/data/carteira_real/pine_id.txt e chame mcp-tv-update-pine-script com script_id=esse id e code=o conteúdo EXATO do arquivo ../trade-alert-dados/results/campanhas_ao_vivo.pine (leia o arquivo inteiro e copie sem alterar nada). Se der erro, avise no e-mail e siga.
 7. Mande UM e-mail pelo conector Gmail (ferramenta send_message) para eduardo.remors@gmail.com:
    - subject: o texto depois de "ASSUNTO: " (sem mudar nada).
-   - htmlBody: o conteúdo EXATO do arquivo indicado na linha "HTML:" (leia o arquivo inteiro e copie sem alterar nada; ele já tem o que fazer, ordens, posições, banca, pool, resultado do dia e o rodapé). OBRIGATÓRIO: são de 15 a 25 mil caracteres e cabem na chamada; nunca mande o e-mail só com body por causa do tamanho, nem resuma ou reescreva o HTML.
+   - htmlBody: o conteúdo EXATO do arquivo indicado na linha "HTML:" (leia o arquivo inteiro e copie sem alterar nada; ele já tem o que fazer, ordens, posições, banca, pool, resultado do dia e o rodapé). OBRIGATÓRIO: são de 15 a 30 mil caracteres e cabem na chamada; nunca mande o e-mail só com body por causa do tamanho, nem resuma ou reescreva o HTML.
    - body (texto simples, alternativa ao HTML): o relatório do scan como o script imprimiu, até a linha "arquivo:".
    - Se algum passo falhou (cota, dados incompletos, erro do indicador), troque "[AÇÃO]" ou "[ok]" por "[ERRO]" no começo do assunto e, no htmlBody, logo depois da tag <body ...>, insira `<div style="background-color:#2e161b;color:#f87171;padding:12px 16px;font-family:Arial,sans-serif;font-size:14px"><b>Erro:</b> DESCRIÇÃO CURTA DO ERRO</div>`. Se o scan nem rodou, mande só body com o erro.
 8. `scripts/nuvem.sh commit "scan <momento> <data de hoje>"` para guardar dados, cache do LENS e relatório no repositório de dados.
