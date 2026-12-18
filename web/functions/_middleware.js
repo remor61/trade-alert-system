@@ -66,7 +66,7 @@ async function sessaoOk(request, env) {
 }
 
 const CAB = {
-  'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer',
+  'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'same-origin',   // com no-referrer o Chrome manda Origin: null no login
   'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex, nofollow', 'strict-transport-security': 'max-age=31536000',
   'content-security-policy': "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
 };
@@ -94,7 +94,8 @@ export async function onRequest({ request, env, next }) {
   if (url.pathname === '/login') {
     if (m === 'GET' || m === 'HEAD') return pagina('');
     if (m !== 'POST') return new Response(null, { status: 405 });
-    if (request.headers.get('Origin') !== url.origin) return new Response(null, { status: 403 });
+    const origem = request.headers.get('Origin'), site = request.headers.get('Sec-Fetch-Site');   // envio só a partir do próprio site
+    if (!(origem === url.origin || ((!origem || origem === 'null') && site === 'same-origin'))) return new Response(null, { status: 403 });
     let f; try { f = await request.formData(); } catch { return pagina('Requisição inválida.', 400); }
     const ok = (await senhaOk(String(f.get('senha') || ''), env.SENHA_HASH)) & (await codigoOk(f.get('codigo'), env.TOTP_SECRET));
     if (!ok) { await new Promise(r => setTimeout(r, 1500)); return pagina('Senha ou código incorretos.', 401); }
