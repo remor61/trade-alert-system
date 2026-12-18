@@ -126,7 +126,7 @@ def prep(df):
     d['atr'] = pd.Series(tr).rolling(14).mean().values
     d['date'] = pd.to_datetime(df.t, unit='s').dt.date.values
     d['h1'] = {}
-    f = os.path.join(DATA_ROOT, df.attrs.get('sym', ''), INTRA or 'h1.csv')
+    f = os.path.join(os.environ.get('INTRA_ROOT') or DATA_ROOT, df.attrs.get('sym', ''), INTRA or 'h1.csv')   # INTRA_ROOT: barras intradiárias em outra pasta (src/painel.py)
     if INTRA and os.path.exists(f):
         H = pd.read_csv(f); H['date'] = pd.to_datetime(H.t, unit='s').dt.date
         d['h1'] = {k: g[['o', 'h', 'l', 'c']].values.astype(float) for k, g in H.groupby('date')}

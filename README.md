@@ -10,6 +10,7 @@ Backtest e monitoramento do setup de compra em sobrevenda do **Slow Stochastic 8
 | `src/import_tv.py` | Monta `data/<TICKER>/d.csv` e `w.csv` a partir das respostas do TradingView (`mcp-tv-get-ohlcv`), juntando com o arquivo atual. |
 | `src/import_batch.py` | Junta o candle do dia das 34 ações a partir de uma chamada `mcp-tv-get-symbol-data-batch` (scan ao vivo). |
 | `src/alerta.py` | Scan ao vivo da carteira real: pool, ordens com sizing, saídas das posições registradas (`compra`, `venda`, `posicoes`, `faltando`). |
+| `src/painel.py`, `web/`, `scripts/painel_backtest.sh` | Painel web privado e só leitura da carteira real (Cloudflare Pages + Access): o scan grava `results/painel.json` no repositório de dados e o site lê esse arquivo com um token só leitura. O backtest do painel roda no computador local, com o 5 min (`scripts/painel_backtest.sh`). Deploy e segurança em `web/README.md`. |
 | `src/indicador_tv.py` | Gera o indicador `tradingview/campanhas_ao_vivo.pine` com o LENS e o pool embutidos. |
 | `src/stoch.py` | Slow Stoch 8/3/3. |
 | `src/bt.py` | Backtest base: episódios do Slow Stoch, gatilhos 123 / inside / trap / rompimento (semanal e diário), stop no último fundo, alvos, simulador com barras diárias. Grava `data/<TICKER>/trades.csv`. |
