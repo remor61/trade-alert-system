@@ -19,7 +19,8 @@ navegador ──► login (senha + autenticador) ──► Cloudflare Pages ─�
 ## Segurança: por que é só leitura
 
 - `functions/_middleware.js` fica na frente de tudo (páginas, arquivos e API): sem sessão válida, só a tela de login abre.
-  Login com senha (PBKDF2-SHA256, 100.000 iterações) **e** código de 6 dígitos de um app autenticador (TOTP). Sessão em cookie
+  Login em duas telas: usuário (`remor`, ou a variável `USUARIO`) e senha (PBKDF2-SHA256, 100.000 iterações), que o gerenciador
+  de senhas salva; depois o código de 6 dígitos de um app autenticador (TOTP), com até 5 minutos entre as duas. Sessão em cookie
   assinado (HMAC), HttpOnly, Secure, SameSite=Strict, 7 dias; trocar a senha derruba todas as sessões. Erro de login espera 1,5 s.
 - Fora o envio do login, o site recusa qualquer método que não seja GET/HEAD (405). Não há formulário, rota de escrita nem
   credencial de corretora em lugar nenhum dele.
