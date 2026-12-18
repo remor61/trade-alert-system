@@ -13,9 +13,16 @@ W="npx --yes wrangler@3"
 
 segredo() { printf '%s' "$2" | $W pages secret put "$1" --project-name "$PROJ" > /dev/null 2>&1 && echo "  ✓ $1"; }
 
-login() {
-  if ! $W whoami 2>/dev/null | grep -q -i "associated with the email"; then
-    echo "→ Vai abrir uma aba do Cloudflare: clique em Allow."; $W login
+login() {   # token de API do Cloudflare (só vale durante este script; não fica salvo) ou, sem ele, o login pelo navegador
+  $W whoami 2>/dev/null | grep -q -i "associated with" && return
+  echo "Token de API do Cloudflare (dash.cloudflare.com/profile/api-tokens → Create Token → modelo \"Edit Cloudflare Workers\")."
+  read -rs -p "Cole o token (não aparece na tela) e Enter, ou só Enter para entrar pelo navegador: " CT; echo
+  if [ -n "$CT" ]; then
+    export CLOUDFLARE_API_TOKEN=$CT; unset CT
+    $W whoami 2>/dev/null | grep -q -i "associated with" || { echo "  ✗ o Cloudflare recusou o token"; exit 1; }
+    echo "  ✓ Cloudflare"
+  else
+    echo "→ Vai abrir uma aba do Cloudflare: clique em Allow em até 2 minutos."; $W login
   fi
 }
 
