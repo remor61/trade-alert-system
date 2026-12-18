@@ -2,6 +2,8 @@
 O LENS (estado de cada dia, do cache results/lens) entra em blocos de dias seguidos com o mesmo estado e o pool como
 intervalos, os dois desde LENS_DESDE (antes disso o indicador não mostra filtro) (em pool no fechamento de A até B). Saída: results/campanhas_ao_vivo.pine (o arquivo do
 repositório fica com o bloco DADOS vazio). Use o pool já calculado pelo scan (src/alerta.py) para não repetir a conta.
+Depois do último dia embutido (DADOS_ATE) o indicador anda o pool sozinho, com o LENS portado para Pine: a versão que está no
+gráfico não precisa ser trocada.
 uso: python src/indicador_tv.py [--desde AAAA-MM-DD]"""
 import os, sys, datetime as dt
 here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, here)
@@ -14,6 +16,8 @@ ROOT = os.path.dirname(here)
 TEMPLATE = os.path.join(ROOT, 'tradingview', 'campanhas_ao_vivo.pine')
 SAIDA = os.path.join(RESULTS, 'campanhas_ao_vivo.pine')
 LENS_DESDE = dt.date(2026, 1, 1)   # o código vai inteiro na atualização diária: quanto menor, melhor
+
+NYSE = set('CAT GE LLY MA IBM JPM BRK.B V NET'.split())   # as outras são da NASDAQ (igual a src/alerta.py)
 
 def ymd(d): return d.year * 10000 + d.month * 100 + d.day
 
@@ -39,6 +43,8 @@ def bloco(PM, desde=LENS_DESDE, atualizado=None):
     return ('// ==== DADOS (gerado) ====\n'
             f'string ATUALIZADO = "{atualizado or ult.strftime("%d/%m/%Y")}"\n'
             f'string POOL_ATUAL = "{atual}"\n'
+            f'int DADOS_ATE = {ymd(ult)}\n'
+            f'string ACOES = "{",".join(("NYSE:" if s in NYSE else "NASDAQ:") + s for s in syms)}"\n'
             'lensDe(string t) =>\n    switch t\n' + '\n'.join(a for a, _ in linhas) + '\n        => ""\n'
             'poolDe(string t) =>\n    switch t\n' + '\n'.join(b for _, b in linhas) + '\n        => ""\n// ==== FIM DOS DADOS ====')
 
