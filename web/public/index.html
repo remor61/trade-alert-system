@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#050505">
+<title>Campanhas · painel</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="glow"></div><div class="glow2"></div>
+<div class="wrap">
+  <nav>
+    <div class="logo"><i>C</i>Campanhas</div>
+    <div class="pills" id="tabs">
+      <a data-tab="geral" class="on">Visão geral</a><a data-tab="trades">Trades</a><a data-tab="pool">Pool</a>
+      <a data-tab="stats">Estatísticas</a><a data-tab="estrategia">Estratégia</a><a data-tab="backtest">Backtest</a>
+    </div>
+    <div class="ro" id="ro"><span class="dot"></span>Somente leitura</div>
+  </nav>
+  <main id="app"><div class="loading">Carregando…</div></main>
+  <div class="foot">Somente leitura: este site não envia ordens nem altera posições. Regras do backtest, não recomendação de investimento. · <a href="/sair" style="color:inherit">sair</a></div>
+</div>
+<div class="tip" id="tip"></div>
+<script src="app.js"></script>
+</body>
+</html>

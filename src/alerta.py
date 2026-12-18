@@ -178,7 +178,7 @@ def resultado_dia(D, PM, fech, P, T):
     return dict(data=fech, vendas=vendas, abertas=abertas, sem_registro=sem)
 
 # ---------- scan ----------
-def scan(momento, agora=None, quieto=False):
+def scan(momento, agora=None, quieto=False, painel_so=False):
     """devolve dict(pool, livre, ordens=[(sym, gatilho, preço, stop, qtd, qtd_caixa, condição)], saidas=[sym], stops=[sym],
     vendas={sym: venda_stop()})"""
     agora = agora or dt.datetime.now(NY); hoje = agora.date()
@@ -311,11 +311,6 @@ def scan(momento, agora=None, quieto=False):
     txt = '\n'.join(linhas)
     out = dict(pool=pool_f, livre=livre, ordens=ped, saidas=saidas, stops=stops, vendas=vendas, fech=fech)
     if quieto: return out
-    os.makedirs(os.path.join(RESULTS, 'alertas'), exist_ok=True)
-    f = os.path.join(RESULTS, 'alertas', f'{agora:%Y-%m-%d_%H%M}_{momento}.md'); open(f, 'w').write(txt)
-    print(txt); print(f'\narquivo: {f}')
-    print('RESUMO: ' + (f'{momento} {agora:%d/%m %H:%M} NY — ' + ('; '.join(resumo) if resumo else 'sem novidades')))
-    import email_alerta as EM
     ctx = dict(momento=momento, agora=agora, ult=ult, fech=fech, parcial=parcial, atras=atras, pool=pool_f,
                pool_ev=[(a, t, m) for _, a, t, m in evf] if not parcial else [],
                pool_prov=sorted(PM[ult]) if parcial and ult in PM and sorted(PM[ult]) != pool_f else None,
@@ -323,9 +318,19 @@ def scan(momento, agora=None, quieto=False):
                posicoes=pos_info, ordens=ord_info)
     ctx['pool_info'] = cotacoes(pool_f, D, fech)
     ctx['dia'] = resultado_dia(D, PM, fech, P, T) if momento == 'pos' and not parcial else None
-    fh = f[:-3] + '.html'; open(fh, 'w').write(EM.html(ctx))
-    print(f'HTML: {fh}')
-    print('ASSUNTO: ' + EM.assunto(ctx))
+    if not painel_so:
+        os.makedirs(os.path.join(RESULTS, 'alertas'), exist_ok=True)
+        f = os.path.join(RESULTS, 'alertas', f'{agora:%Y-%m-%d_%H%M}_{momento}.md'); open(f, 'w').write(txt)
+        print(txt); print(f'\narquivo: {f}')
+        print('RESUMO: ' + (f'{momento} {agora:%d/%m %H:%M} NY — ' + ('; '.join(resumo) if resumo else 'sem novidades')))
+        import email_alerta as EM
+        fh = f[:-3] + '.html'; open(fh, 'w').write(EM.html(ctx))
+        print(f'HTML: {fh}')
+        print('ASSUNTO: ' + EM.assunto(ctx))
+    try:   # dados do painel web (src/painel.py); um erro aqui não para o scan
+        import painel; painel.grava(ctx, D, ev, PM)
+    except Exception as e:
+        print(f'PAINEL: erro {type(e).__name__}: {e}')
     return out
 
 def registra_compra(sym, q, px, st, g, data):

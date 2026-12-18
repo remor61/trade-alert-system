@@ -4,3 +4,10 @@ results/
 __pycache__/
 *.pyc
 .venv/
+
+# painel web: cópia local dos dados para testar
+web/public/painel.local.json
+web/.teste/
+
+.wrangler/
+web/.wrangler/
