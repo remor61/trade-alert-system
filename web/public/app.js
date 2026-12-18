@@ -279,7 +279,8 @@ async function carrega() {
     if (window.__PAINEL) D = window.__PAINEL;   // só no teste local aberto do disco (a CSP do site bloqueia script inline)
     else {
       const r = await fetch(FONTE, { cache: 'no-store', credentials: 'same-origin' });
-      if (!r.ok) throw new Error(r.status === 403 ? 'acesso negado' : `erro ${r.status}`);
+      if (r.status === 401) { location.href = '/login'; return; }
+      if (!r.ok) { let m = `erro ${r.status}`; try { m = (await r.json()).erro || m; } catch (e) {} throw new Error(m); }
       D = await r.json();
     }
     const idade = (Date.now() - new Date(D.gerado)) / 36e5;
