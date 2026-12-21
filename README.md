@@ -448,6 +448,28 @@ Benchmark do pool: 490%. **Adotado pelo usuário em 17/12/2026** no backtest, no
 
 Entradas entre 15/12 e 5/1 (15 janelas, 20 melhores com DD até 35% no teste novo): média de 9,6 USD por trade contra 20,6 no resto do ano, 7 janelas positivas e 8 negativas. Inside + Trap MM50 + Gap r70 `sinal`: −92 USD no total, por causa de 2018/19 (−733 USD).
 
+### Volume (VPA) no setup padrão (21/12/2026; teste, não muda nada)
+
+Volume Price Analysis (volume relativo, absorção, clímax, sem oferta/demanda, CMF, OBV, VWAP, perfil de volume, correlação preço-volume e outras: 39 medidas) no setup Inside + Trap MM50 + Gap, `sinal`, r70, banca 5k, período todo (11/11/2011 a 11/12/2026). Medidas no candle do sinal ou antes, menos o volume de 5 min do dia até a barra anterior à da entrada e as saídas (volume do dia, no fechamento). **Nenhum uso melhorou o setup de forma confiável; ele continua sem filtro de volume** (691%, DD 31%; benchmark do pool 490%).
+
+Controle: a mesma busca com o volume embaralhado entre os sinais (filtros), deslocado no tempo (saídas) ou com escolhas sorteadas. A regra só vale se vencer o melhor resultado típico do controle.
+
+| Uso do volume | Testes | Melhor | Melhor típico do controle |
+|---|---|---|---|
+| Filtro de entrada | 1.700 | 731% (DD 26%) | 740% |
+| Pares de regras clássicas | 719 | 739% (28%) | sem controle; 9% vencem o setup |
+| Saída (clímax, absorção, sem demanda, pavio, queda) | 56 | 715% (31%) | 727% |
+| Prioridade do caixa entre sinais do mesmo dia | 78 | 762% (31%) | 757% |
+| Escolha do pool | 23 | 708% (41%) | 708% (máximo de 60 sorteios) |
+
+- Escolhendo o filtro só com os anos anteriores, 2016 a 2026: o melhor filtro dá 491%, a média dos 20 melhores 544%, o setup sem filtro 603%.
+- Modelo linear com todas as medidas, treinado só no passado (entradas desde 2016): tirar os piores 10% dá de 450% a 511%, contra 577% sem ele.
+- Tamanho da posição pelo volume chega a 898% (DD 38%), mas pelo risco médio maior: risco fixo de 90 USD dá 870% (38%). Com a mesma fração de sinais no risco maior, a melhor medida (736%) fica abaixo do melhor sorteio típico (753%).
+- Aceitar só sinais de venda com volume >= 1,2x a média dá 850%, com DD de 65% e pior ano de −29%; com o volume embaralhado, vai de 501% a 1.004%.
+- O que chegou mais perto: correlação preço-volume de 20 dias acima de 0,2 no sinal (25,9 contra 8,5 USD por sinal no pool; 10,7 contra 7,8 fora do pool). Efeito fraco fora do pool e compatível com sorte entre 39 medidas.
+
+Os scripts do estudo não estão no repositório; a planilha é `results/campanhas_vpa_5k_ALL.xlsx` (fora do git).
+
 ### Setups do editor de 12/12 a 14/12/2026 (escolhidos pelo usuário)
 
 Pool de 5 entre as 34 ações, banca 10k (retorno, DD), com a quantidade pelo preço da ordem (refeito em 14/12/2026):
