@@ -10,7 +10,7 @@ Dois arquivos em RESULTS (no repositório privado de dados):
                         DATA_ROOT=../trade-alert-dados/data RESULTS=../trade-alert-dados/results LENS_PATH=../trade-alert-dados/LENS \\
                         INTRA_ROOT=data python src/painel.py backtest
 O site só lê este JSON: não há nada nele que envie ordens ou grave dados.
-uso: python src/painel.py backtest | python src/painel.py   (o segundo refaz o painel.json rodando um scan pos quieto)"""
+uso: python src/painel.py backtest | refaz | (nada)   (refaz: depois de registrar uma operação, com os preços do último scan; sem nada, refaz o painel.json rodando um scan pos quieto)"""
 import os, sys, json, math, datetime as dt
 os.environ.setdefault('MONTHS', 'ALL')
 here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, here)
@@ -117,11 +117,16 @@ def grava(ctx, D, ev, PM):
     import alerta as A
     P, T = A.le(A.POS, A.PCOLS), A.le(A.TRD, A.TCOLS)
     ult, fech = ctx['ult'], ctx['fech']
+    for p in ctx['posicoes']:   # comprada depois do último candle dos dados: vale o preço pago até o próximo scan
+        if pd.Timestamp(p['data']).date() > ult: p.update(ultimo=p['entrada'], pregoes=0, novo=True)
     real = float(T.pnl.astype(float).sum()) if len(T) else 0.0
     em_pos = float((P.entrada.astype(float) * P.qtd.astype(float)).sum()) if len(P) else 0.0
     aberto = sum(p['qtd'] * (p['ultimo'] - p['entrada']) for p in ctx['posicoes'])
     curva = curva_real(D, P, T, ult, A.INICIO, A.BANCA)
-    pico = max([A.BANCA] + [v for _, v in curva]); pat = A.BANCA + real + aberto
+    pat = A.BANCA + real + aberto
+    ops = [pd.Timestamp(x).date() for x in [*P.data, *T.data, *T.data_saida]]
+    if ops and max(ops) > ult: curva.append([str(max(ops)), _f(pat)])   # operação de hoje, antes de haver candle de hoje
+    pico = max([A.BANCA] + [v for _, v in curva])
     trades = [dict(sym=t.sym, gatilho=A.NOME.get(t.gatilho, t.gatilho), data=str(t.data), entrada=_f(t.entrada), stop=_f(t.stop),
                    qtd=int(t.qtd), data_saida=str(t.data_saida), saida=_f(t.saida),
                    motivo=t.motivo if isinstance(t.motivo, str) else '', pnl=_f(t.pnl),
@@ -163,11 +168,25 @@ def grava(ctx, D, ev, PM):
     tmp = ARQ + '.tmp'; json.dump(out, open(tmp, 'w'), ensure_ascii=False, default=str); os.replace(tmp, ARQ)
     print(f'PAINEL: {ARQ}')
 
+def refaz():
+    """refaz o painel.json depois de registrar uma compra ou venda, com o momento e a hora do último scan: preços, LENS, pool
+    e ordens saem dos mesmos dados e só a carteira muda. Não roda um scan novo: entre o fechamento e o scan pos o candle do
+    dia ainda é o parcial, e um scan com a hora de agora o gravaria no cache do LENS como fechado"""
+    import alerta as A
+    v = json.load(open(ARQ))
+    A.scan(v['momento'], dt.datetime.fromisoformat(v['scan']), painel_so=True)
+    n = json.load(open(ARQ))
+    if n['gerado'] == v['gerado']: sys.exit('PAINEL: não foi refeito (o registro está salvo)')
+    c = n['caixa']
+    print(f"site: {len(n['posicoes'])} abertas ({', '.join(p['sym'] for p in n['posicoes']) or 'nenhuma'}), {len(n['trades'])} encerradas, "
+          f"patrimônio {c['patrimonio']:,.2f}, caixa livre {c['livre']:,.2f}")
+
 def _dia(d):
     return json.loads(json.dumps(d, default=str)) if d else None
 
 if __name__ == '__main__':
     if sys.argv[1:2] == ['backtest']: backtest()
+    elif sys.argv[1:2] == ['refaz']: refaz()
     else:
         import alerta as A
         A.scan(sys.argv[sys.argv.index('--momento') + 1] if '--momento' in sys.argv else A.momento_padrao(), painel_so=True)
