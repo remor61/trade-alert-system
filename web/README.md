@@ -43,12 +43,16 @@ Em `localhost` o site lê `painel.local.json` (fora do git) no lugar de `/api/pa
 Pré-requisitos: conta no Cloudflare e um token do GitHub fine-grained (só `trade-alert-dados`, só Contents = Read-only).
 
 ```bash
-web/configurar.sh            # login no Cloudflare (clique em Allow), projeto, token, senha, autenticador e deploy
+web/configurar.sh            # token do Cloudflare, projeto, token, senha, autenticador e deploy
 web/configurar.sh token      # trocar o token do GitHub quando expirar
 web/configurar.sh senha      # trocar a senha
 web/configurar.sh totp       # autenticador novo
 web/configurar.sh deploy     # publicar de novo depois de mudar o visual
+web/configurar.sh cloudflare # trocar o token do Cloudflare
 ```
+
+O token do Cloudflare é pedido uma vez e fica nas Chaves do macOS (item `campanhas-painel-cloudflare`); os próximos
+deploys não perguntam nada. Para esquecê-lo: `security delete-generic-password -s campanhas-painel-cloudflare`.
 
 O site fica em `https://campanhas-painel.pages.dev`. Os dados se atualizam sozinhos quando `src/alerta.py` e `src/painel.py`
 estão no `main` (os scans da nuvem rodam a partir dele).

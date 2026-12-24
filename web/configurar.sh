@@ -1,10 +1,12 @@
 #!/bin/bash
 # Publica o painel no Cloudflare Pages e guarda os segredos lá (nunca no git nem no chat).
+# O token do Cloudflare é pedido uma vez e fica nas Chaves do macOS deste computador.
 #   web/configurar.sh          tudo: login no Cloudflare, projeto, token do GitHub, senha, autenticador e deploy
 #   web/configurar.sh token    troca só o token do GitHub (ele expira; o site avisa quando isso acontecer)
 #   web/configurar.sh senha    troca a senha (derruba as sessões abertas)
 #   web/configurar.sh totp     gera um autenticador novo (o antigo deixa de valer)
 #   web/configurar.sh deploy   só publica de novo (depois de mudar o visual)
+#   web/configurar.sh cloudflare  troca o token do Cloudflare guardado nas Chaves do macOS e publica
 set -e
 cd "$(dirname "$0")"
 PROJ=${PROJ:-campanhas-painel}
@@ -13,17 +15,28 @@ W="npx --yes wrangler@3"
 
 segredo() { printf '%s' "$2" | $W pages secret put "$1" --project-name "$PROJ" > /dev/null 2>&1 && echo "  ✓ $1"; }
 
-login() {   # token de API do Cloudflare (só vale durante este script; não fica salvo) ou, sem ele, o login pelo navegador
-  $W whoami 2>/dev/null | grep -q -i "associated with" && return
-  echo "Token de API do Cloudflare (dash.cloudflare.com/profile/api-tokens → Create Token → modelo \"Edit Cloudflare Workers\")."
-  read -rs -p "Cole o token (não aparece na tela) e Enter, ou só Enter para entrar pelo navegador: " CT; echo
-  if [ -n "$CT" ]; then
-    export CLOUDFLARE_API_TOKEN=$CT; unset CT
-    $W whoami 2>/dev/null | grep -q -i "associated with" || { echo "  ✗ o Cloudflare recusou o token"; exit 1; }
-    echo "  ✓ Cloudflare"
-  else
-    echo "→ Vai abrir uma aba do Cloudflare: clique em Allow em até 2 minutos."; $W login
+CH=${CHAVE:-campanhas-painel-cloudflare}   # nome do item nas Chaves do macOS
+vale() { $W whoami 2>/dev/null | grep -q -i "associated with"; }
+login() {   # token de API do Cloudflare: pedido uma vez, guardado nas Chaves do macOS e lido de lá nas próximas
+  local T novo=$1
+  if [ -z "$novo" ]; then
+    T=$(security find-generic-password -a "$USER" -s "$CH" -w 2>/dev/null || true)
+    if [ -n "$T" ]; then
+      export CLOUDFLARE_API_TOKEN=$T
+      vale && { echo "  ✓ Cloudflare (token das Chaves do macOS)"; return; }
+      unset CLOUDFLARE_API_TOKEN; echo "  ✗ o Cloudflare não aceitou o token guardado (revogado, vencido ou sem internet)"
+    fi
   fi
+  [ -t 0 ] || { echo "  ✗ falta o token: rode web/configurar.sh cloudflare num terminal"; exit 1; }
+  echo "Token de API do Cloudflare (dash.cloudflare.com/profile/api-tokens → Create Token → modelo \"Edit Cloudflare Workers\")."
+  read -rs -p "Cole o token (não aparece na tela) e Enter: " T; echo
+  [[ "$T" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "  ✗ isso não parece um token"; exit 1; }
+  export CLOUDFLARE_API_TOKEN=$T
+  vale || { echo "  ✗ o Cloudflare recusou o token"; exit 1; }
+  # pelo stdin, para o token não aparecer na lista de processos
+  printf 'add-generic-password -U -a "%s" -s "%s" -w "%s"\n' "$USER" "$CH" "$T" | security -i > /dev/null
+  [ "$(security find-generic-password -a "$USER" -s "$CH" -w 2>/dev/null)" = "$T" ] && echo "  ✓ Cloudflare: token guardado nas Chaves do macOS, não será pedido de novo" \
+    || echo "  ! o token vale, mas não foi guardado nas Chaves"
 }
 
 projeto() {
@@ -71,8 +84,11 @@ totp() {
 }
 
 deploy() {
-  echo; echo "→ Publicando"; $W pages deploy public --project-name "$PROJ" --branch main --commit-dirty=true 2>&1 | grep -E "https://|Success|rror" || true
-  echo; echo "Site: https://$PROJ.pages.dev"
+  local P L; P=$(mktemp -d); cp -R public functions "$P"/; rm -f "$P/public/painel.local.json"   # os dados de teste nunca sobem
+  echo; echo "→ Publicando"
+  if L=$(cd "$P" && $W pages deploy public --project-name "$PROJ" --branch main --commit-dirty=true 2>&1); then
+    echo "$L" | grep -E "Success|complete" || true; rm -rf "$P"; echo; echo "Site: https://$PROJ.pages.dev"
+  else echo "$L" | tail -8; rm -rf "$P"; echo "  ✗ NÃO publicou"; exit 1; fi
 }
 
 case "${1:-tudo}" in
@@ -81,5 +97,6 @@ case "${1:-tudo}" in
   senha)  login; senha; deploy ;;
   totp)   login; totp; deploy ;;
   deploy) login; deploy ;;
-  *) echo "uso: $0 [tudo|token|senha|totp|deploy]"; exit 1 ;;
+  cloudflare) login novo; deploy ;;
+  *) echo "uso: $0 [tudo|token|senha|totp|deploy|cloudflare]"; exit 1 ;;
 esac
