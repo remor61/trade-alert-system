@@ -15,13 +15,18 @@ const dmy = s => s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : '�
 const MOM = { pre: 'Pré', fim: 'Fim', pos: 'Pós' };
 const sig = s => s.replace('.', '').slice(0, 4);
 let D = null, aba = 'geral';
+// A CSP do site bloqueia style="..." no HTML; aqui ele vira data-s e é aplicado pelo JS, que a CSP permite.
+function poe(el, html) {
+  el.innerHTML = html.replace(/ style="/g, ' data-s="');
+  el.querySelectorAll('[data-s]').forEach(e => { e.style.cssText = e.dataset.s; e.removeAttribute('data-s'); });
+}
 const estado = { faixa: '1M', btModo: 'lin', filtroG: 'Todos', ordAcoes: ['pool', -1] };
 
 // ---------- gráfico de linha com tooltip ----------
 function linha(el, series, { log = false, h = 260, area = true, fmtY = v => nf(v, 0) } = {}) {
   const W = Math.max(320, el.clientWidth || 600), H = h, pl = 44, pr = 10, pt = 10, pb = 22;
   const all = series.flatMap(s => s.pts).filter(p => p[1] != null);
-  if (!all.length) { el.innerHTML = '<div class="vazio">Sem dados.</div>'; return; }
+  if (!all.length) { poe(el, '<div class="vazio">Sem dados.</div>'); return; }
   const ts = all.map(p => +new Date(p[0])), t0 = Math.min(...ts), t1 = Math.max(...ts);
   const f = v => log ? Math.log(Math.max(v, 1)) : v;
   let y0 = Math.min(...all.map(p => f(p[1]))), y1 = Math.max(...all.map(p => f(p[1])));
@@ -49,7 +54,7 @@ function linha(el, series, { log = false, h = 260, area = true, fmtY = v => nf(v
     g += `<polyline points="${l}" fill="none" stroke="${s.cor}" stroke-width="${s.w || 2}" ${s.dash ? 'stroke-dasharray="5 5"' : ''} stroke-linejoin="round"/>`;
     if (s.ponto) { const p = pts[pts.length - 1]; g += `<circle cx="${p[0]}" cy="${p[1]}" r="5" fill="#050505" stroke="${s.cor}" stroke-width="2"/>`; }
   });
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}"><defs>${defs}</defs>${g}<line class="cx" y1="${pt}" y2="${H - pb}" stroke="rgba(255,255,255,.25)" style="display:none"/></svg>`;
+  poe(el, `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}"><defs>${defs}</defs>${g}<line class="cx" y1="${pt}" y2="${H - pb}" stroke="rgba(255,255,255,.25)" style="display:none"/></svg>`);
   const svg = el.firstChild, cx = svg.querySelector('.cx'), tip = $('#tip');
   svg.onmousemove = e => {
     const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) * W / r.width;
@@ -59,7 +64,7 @@ function linha(el, series, { log = false, h = 260, area = true, fmtY = v => nf(v
       return best && `<div><span style="color:${s.cor}">●</span> ${esc(s.nome)}: <b>${usd(best[1])}</b> <span class="m">${dmy(best[0])}</span></div>`;
     }).filter(Boolean);
     cx.setAttribute('x1', x); cx.setAttribute('x2', x); cx.style.display = '';
-    tip.innerHTML = linhas.join(''); tip.style.display = 'block';
+    poe(tip, linhas.join('')); tip.style.display = 'block';
     tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 10) + 'px'; tip.style.top = (e.clientY + 14) + 'px';
   };
   svg.onmouseleave = () => { cx.style.display = 'none'; tip.style.display = 'none'; };
@@ -82,16 +87,24 @@ const corte = (pts, faixa) => {
 const seg = (nome, opcoes, atual) => `<div class="seg" data-seg="${nome}">${opcoes.map(o => `<b class="${o[0] === atual ? 'on' : ''}" data-v="${o[0]}">${o[1]}</b>`).join('')}</div>`;
 
 // ---------- blocos ----------
-function regua(p) {
-  const st = p.stop, c = p.ultimo, vs = p.venda && p.venda.preco;
-  const lo = Math.min(st, c, p.entrada) * .998, hi = Math.max(c, p.entrada, vs || 0) * 1.002;
-  const X = v => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
-  const pnl = p.qtd * (c - p.entrada);
+function venda(p) {   // venda que vale: no pre e no pos vem em p.venda (próximo pregão); no fim, em p.nivel (a que valeu hoje)
+  const v = p.venda, dia = D.momento === 'pos' ? 'no próximo pregão' : 'hoje';
+  if (v && v.preco) return { preco: v.preco, sinal: true, txt: `venda stop ${dia}: ${usd(v.preco)} (sinal: ${(v.sinais || []).join(', ')})`, v };
+  if (!v && p.nivel && p.por === 'sinal') return { preco: p.nivel, sinal: true, txt: `venda stop de hoje: ${usd(p.nivel)} (sinal de venda)` };
+  return { preco: p.stop, sinal: false, txt: `sem sinal de venda: vale o stop, ${usd(p.stop)}`, v };
+}
+
+function regua(p) {   // linha de preço: do stop (esquerda) até 3x o risco acima da entrada, ou mais se o preço passar disso; a bolinha é o preço atual
+  const st = p.stop, c = p.ultimo, en = p.entrada, vd = venda(p), pnl = p.qtd * (c - en), sai = p.qtd * (vd.preco - en);
+  const lo = Math.min(st, c), hi = Math.max(en + 3 * (en - st), c + 0.4 * (en - st), vd.preco), X = v => (2 + (v - lo) / ((hi - lo) || 1) * 95).toFixed(2);
+  const a = Math.min(X(en), X(c)), b = Math.max(X(en), X(c));
   return `<div class="pos">
-    <div class="lab"><b>${esc(p.sym)} · ${esc(p.setup)}</b><span class="${cls(pnl)}">${sgn(pnl)} USD · ${pct(c / p.entrada - 1)}</span></div>
-    <div class="m" style="margin-top:4px">${p.qtd} ações a ${usd(p.entrada)} · ${dm(p.data)} · risco ${usd(p.qtd * (p.entrada - st))} USD · ${p.pregoes} pregões</div>
-    <div class="rule"><i style="left:${X(st)}%"></i><i style="left:${X(p.entrada)}%;opacity:.5"></i>${vs ? `<i class="v" style="left:${X(vs)}%"></i>` : ''}<em style="left:${X(c)}%"></em></div>
-    <div class="lab m"><span>stop ${usd(st)}</span><span>${vs ? `<span class="orx">venda stop ${usd(vs)} (${esc((p.venda.sinais || []).join(', '))})</span>` : 'sem sinal de venda'}</span><span>último ${usd(c)}</span></div>
+    <div class="lab"><b>${esc(p.sym)} · ${esc(p.setup)}</b><span class="${cls(pnl)}">${sgn(pnl)} USD · ${pct(c / en - 1)}</span></div>
+    <div class="m" style="margin-top:4px">${p.qtd} ações · ${dm(p.data)} · risco ${usd(p.qtd * (en - st))} USD · ${p.pregoes} ${p.pregoes === 1 ? 'pregão' : 'pregões'}</div>
+    <div class="rule"><u class="${c >= en ? 'g' : 'p'}" style="left:${a}%;width:${b - a}%"></u><i class="st" style="left:${X(st)}%"></i><i style="left:${X(en)}%"></i>${vd.sinal ? `<i class="v" style="left:${X(vd.preco)}%"></i>` : ''}<em style="left:${X(c)}%"></em></div>
+    <div class="marcas"><span><i class="st"></i>stop ${usd(st)}</span><span><i></i>entrada ${usd(en)}</span>${vd.sinal ? `<span><i class="v"></i>venda ${usd(vd.preco)}</span>` : ''}<span><i class="ag"></i>agora ${usd(c)}</span></div>
+    <div class="m vd ${vd.sinal ? 'orx' : ''}">${esc(vd.txt)}</div>
+    <div class="m">${c > vd.preco ? `Se cair ${pct(1 - vd.preco / c).replace('+', '')} até lá, sai com ${sgn(sai)} USD.` : 'O preço já está nesse nível ou abaixo.'}${vd.v && vd.v.gap ? ` Se abrir acima de ${usd(vd.v.maxima)}, a venda stop sobe para ${usd(vd.v.gap)}.` : ''}</div>
     ${p.alerta ? `<div class="m orx" style="margin-top:8px">Alerta do scan: ${esc({ vender: 'vender no fechamento', saida: 'saída no fechamento', stop: 'chegou ao stop / venda stop' }[p.alerta] || p.alerta)}</div>` : ''}
   </div>`;
 }
@@ -262,7 +275,7 @@ V.backtest.depois = () => {
 // ---------- montagem ----------
 function desenha() {
   document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === aba));
-  $('#app').innerHTML = V[aba]();
+  poe($('#app'), V[aba]());
   if (V[aba].depois) V[aba].depois();
 }
 
@@ -284,11 +297,11 @@ async function carrega() {
       D = await r.json();
     }
     const idade = (Date.now() - new Date(D.gerado)) / 36e5;
-    $('#ro').innerHTML = `<span class="dot ${idade > 30 ? 'velho' : ''}"></span>Somente leitura · scan ${esc(MOM[D.momento] || '')} ${dm(D.scan.slice(0, 10))} ${esc(D.scan.slice(11, 16))}`;
+    poe($('#ro'), `<span class="dot ${idade > 30 ? 'velho' : ''}"></span>Somente leitura · scan ${esc(MOM[D.momento] || '')} ${dm(D.scan.slice(0, 10))} ${esc(D.scan.slice(11, 16))}`);
     const h = location.hash.slice(1); if (V[h]) aba = h;
     desenha();
   } catch (e) {
-    $('#app').innerHTML = `<div class="erro"><b>Não foi possível carregar os dados</b><br>${esc(e.message)}</div>`;
+    poe($('#app'), `<div class="erro"><b>Não foi possível carregar os dados</b><br>${esc(e.message)}</div>`);
   }
 }
 carrega();
