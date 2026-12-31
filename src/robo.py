@@ -12,7 +12,7 @@ corretora (o backtest vende no fechamento); o aviso do dia mostra quanto isso mu
 Se falta o 5 min de uma compra atingida, o pregão fica pendente e nada é chutado: "faltando" diz o que buscar.
 
 Arquivos em DATA_ROOT/carteira_robo/: estado.json (início e último pregão processado), posicoes.csv e trades.csv (colunas da
-carteira real) e avisos.csv. Barras em data/<TICKER>/m5_tv.csv.
+carteira real), avisos.csv e ordens.csv (o que aconteceu com cada ordem do scan; daí sai o motivo de cada diferença). Barras em data/<TICKER>/m5_tv.csv.
 uso: python src/robo.py avanca      importa as barras de 5 min dos logs, processa o que der e diz o que falta buscar
      python src/robo.py situacao"""
 import os, sys, json, glob, shutil, tempfile, datetime as dt
@@ -25,6 +25,8 @@ REAL = os.environ.get('DATA_ROOT') or os.path.join(os.path.dirname(here), 'data'
 DIR = os.path.join(REAL, 'carteira_robo')
 arq = lambda n: os.path.join(DIR, n)
 pasta = lambda s: s.split(':')[-1].replace('.', '_')
+
+OCOLS = ['data', 'sym', 'gatilho', 'preco', 'plano', 'estado', 'qtd', 'livre', 'cancela', 'posicoes']
 
 def estado(): return json.load(open(arq('estado.json'))) if os.path.exists(arq('estado.json')) else None
 def grava_estado(e):
@@ -112,10 +114,13 @@ def roda(ate, arquivo='m5_tv.csv', como_backtest=False, verboso=True):
             if velhas: print(f'ROBO: {t} pendente, sem o diário de {", ".join(velhas)}'); break
             for s in syms: f = full[s]; f[f.date <= ant].drop(columns='date').to_csv(os.path.join(TD, pasta(s), 'd.csv'), index=False)
             r = A.scan('pos', dt.datetime.combine(ant, dt.time(16, 30), NY), quieto=True)
-            falta, linhas = _pregao(t, r, full, A, C, arquivo, como_backtest)
+            falta, linhas, reg = _pregao(t, r, full, A, C, arquivo, como_backtest)
             if falta: return falta
             if linhas:
                 pd.DataFrame(linhas, columns=['data', 'aviso']).to_csv(arq('avisos.csv'), mode='a', header=not os.path.exists(arq('avisos.csv')), index=False)
+            if reg:
+                O = pd.DataFrame(reg, columns=OCOLS).sort_values('sym', kind='stable')
+                O.to_csv(arq('ordens.csv'), mode='a', header=not os.path.exists(arq('ordens.csv')), index=False)
             E['ate'] = str(t); grava_estado(E)
             if verboso:
                 livre, P, T = A.caixa(); print(f'ROBO: {t} ok, posições {", ".join(P.sym) or "nenhuma"}, {len(T)} trades, caixa {livre:,.2f}')
@@ -126,15 +131,21 @@ def roda(ate, arquivo='m5_tv.csv', como_backtest=False, verboso=True):
 def _pregao(t, r, full, A, C, arquivo, como_backtest):
     linhas = []; diz = lambda x: linhas.append([str(t), x]); f2 = lambda x: f'{x:,.2f}'
     dia = {s: df[df.date == t].iloc[0] for s, df in full.items()}
-    livre, P, _ = A.caixa(); hits, lista = {}, list(full)
+    livre, P, _ = A.caixa(); hits, lista = {}, list(full); reg, tem = [], list(P.sym)
+    def anota(sym, kind, px, plano, est, n=0, canc=None):   # uma linha por ordem do scan, em ordens.csv
+        reg.append([str(t), sym, kind, px, plano, est, n, round(livre, 2), canc, ' '.join(tem)])
+    for sym in r['pool']:
+        if sym not in tem and sym not in {o[0] for o in r['ordens']}: anota(sym, None, None, 0, 'sem ordem')
     for sym, kind, px, st, q, _, _, canc in r['ordens']:
         x, i = dia[sym], lista.index(sym)   # i: ordem fixa das ações, desempate do backtest
-        if sym in set(P.sym) or x.h < px or (kind == 'gap' and not x.o < px - 0.01): continue
+        if sym in set(P.sym): continue
+        if x.h < px or (kind == 'gap' and not x.o < px - 0.01): anota(sym, kind, px, q, 'não atingida', canc=canc); continue
         hits.setdefault(sym, []).append((max(float(x.o), px), C.KINDS.index(kind), kind, px, st, q, canc, i))
     for sym in [s for s, L in hits.items() if livre < min(x[0] for x in L)]:   # nem uma ação cabe: o 5 min não mudaria nada
+        for y in hits[sym]: anota(sym, y[2], y[3], y[5], 'sem caixa', canc=y[6])
         diz(f'{sym}: {A.NOME[min(hits.pop(sym))[2]]} atingida, sem caixa ({f2(livre)} livres)')
     falta = [(('NYSE:' if s in A.NYSE else 'NASDAQ:') + s, t) for s in hits if horas_m5(s, t, arquivo) is None]
-    if falta: return falta, []
+    if falta: return falta, [], []
     compras, D = [], {}
     for sym, L in hits.items():
         df = full[sym][full[sym].date <= t]; d = D[sym] = _dados(df, sym, C); e = len(df) - 1
@@ -148,7 +159,7 @@ def _pregao(t, r, full, A, C, arquivo, como_backtest):
                 if canc is not None and d['o'][e] >= canc and b[2] < canc <= b[0] < px and not (hk and B[:hk, 2].min() < canc):
                     diz(f'{sym}: {A.NOME[kind]} tocou o gatilho e perdeu a mínima na mesma barra de 5 min; pela convenção do backtest, {"cancelada" if fora else "comprada"}')
                 elif fora: diz(f'{sym}: {A.NOME[kind]} de {f2(px)} cancelada, perdeu a mínima do sinal ({f2(canc)}) antes')
-                if fora: continue
+                if fora: anota(sym, kind, px, q, 'cancelada', canc=canc); continue
             vivos.append((fill, ki, kind, px, st, q, hk, i))
         if vivos:
             fill, _, kind, px, st, q, hk, i = min(vivos, key=lambda x: x[:2])
@@ -156,8 +167,9 @@ def _pregao(t, r, full, A, C, arquivo, como_backtest):
     no_dia = []
     for hora, _, sym, kind, fill, px, st, q, hk in sorted(compras):
         n = min(q, int(livre // fill))
-        if n < 1: diz(f'{sym}: {A.NOME[kind]} sem caixa ({f2(livre)} livres)'); continue
+        if n < 1: anota(sym, kind, px, q, 'sem caixa'); diz(f'{sym}: {A.NOME[kind]} sem caixa ({f2(livre)} livres)'); continue
         if n < q: diz(f'{sym}: {A.NOME[kind]} com {n} de {q} ações, pelo caixa')
+        anota(sym, kind, px, q, 'comprada', n); tem.append(sym)
         A.registra_compra(sym, n, round(fill, 4), round(st, 4), kind, str(t)); livre -= n * fill
         d = D[sym]; e = len(d['c']) - 1; B = d['h1'][t]
         x = C.sim(d, e, fill, st, None, A.SAIDA, {}, hk, kind != 'gap')
@@ -176,7 +188,7 @@ def _pregao(t, r, full, A, C, arquivo, como_backtest):
         elif x.l <= nivel: A.registra_venda(p.sym, round(float(nivel), 4), str(t), mot)
         elif int(((full[p.sym].date > pd.Timestamp(p.data).date()) & (full[p.sym].date <= t)).sum()) >= C.MAXBARS: A.registra_venda(p.sym, float(x.c), str(t), 'tempo')
     for sym, px in no_dia: A.registra_venda(sym, round(px, 4), str(t), 'stop no dia')
-    return [], linhas
+    return [], linhas, reg
 
 def _dados(df, sym, C):
     """C.prep sem o filtro do LENS: aqui só interessam os preços e o 5 min do dia (o filtro já foi aplicado pelo scan)"""
@@ -185,6 +197,59 @@ def _dados(df, sym, C):
     finally: C.FILTRO = f
 
 # ---------- você x robô ----------
+_n = lambda v: f'{v:,.2f}'.replace(',', '_').replace('.', ',').replace('_', '.')
+_d = lambda s: f'{s[8:10]}/{s[5:7]}'
+_e = lambda L: ' e '.join([', '.join(L[:-1]), L[-1]] if len(L) > 1 else L)
+
+def _tinha(X, sym, dia):
+    """trade de X em `sym` que já estava aberto na abertura de `dia`"""
+    return next((x for x in X if x['sym'] == sym and x['data'] < dia and (not x['data_saida'] or x['data_saida'] >= dia)), None)
+
+def _livre(X, dia, banca):
+    """caixa na abertura de `dia` (o dinheiro das vendas do próprio dia não conta)"""
+    return banca + sum(x['pnl'] if x['data_saida'] and x['data_saida'] < dia else -x['qtd'] * x['entrada'] for x in X if x['data'] < dia)
+
+def porque(p, xm, xr, O, A):
+    """por que o robô fez diferente de você neste trade, a partir do que ele anotou em ordens.csv"""
+    v, r, sym, dia = p['voce'], p['robo'], p['sym'], p['data']; out = []
+    L = O[(O.sym == sym) & (O.data == dia)] if len(O) else O; houve = len(O) and (O.data == dia).any()
+    nome = lambda g: A.NOME.get(g, g); preso = lambda o: f', o resto estava em {_e(o.posicoes.split())}' if isinstance(o.posicoes, str) and o.posicoes else ''
+    if not r:
+        t = _tinha(xr, sym, dia)
+        if t: return [f"já tinha {sym} desde {_d(t['data'])} ({t['gatilho']} a {_n(t['entrada'])}) e só compra de novo depois de vender"]
+        if not houve: return []
+        L = L[L.estado != 'comprada']
+        if not len(L): return [f'{sym} não estava no pool do scan para esse dia, então não havia ordem']
+        # a do mesmo gatilho que você usou; senão, a que chegou mais perto de virar compra
+        o = min(L.itertuples(), key=lambda o: (nome(o.gatilho) != v['gatilho'], ['sem caixa', 'cancelada', 'não atingida', 'sem ordem'].index(o.estado)))
+        if o.estado == 'sem caixa': return [f'sem caixa: a ordem {nome(o.gatilho)} de {_n(o.preco)} foi atingida, mas só havia {_n(o.livre)} USD livres{preso(o)}']
+        if o.estado == 'cancelada': return [f'ordem {nome(o.gatilho)} de {_n(o.preco)} cancelada: perdeu a mínima do sinal ({_n(o.cancela)}) antes do gatilho']
+        if o.estado == 'não atingida': return [f'a ordem {nome(o.gatilho)} de {_n(o.preco)} não foi atingida' + (' como gap' if o.gatilho == 'gap' else '')]
+        return ['o scan não deu ordem de compra (filtro de tendência ou sem gatilho)']
+    o = next((o for o in L.itertuples() if o.estado == 'comprada'), None) if len(L) else None
+    if not v:
+        t = f"a ordem {r['gatilho']} do scan foi atingida e ele comprou a {_n(r['entrada'])}"
+        s, lv = _tinha(xm, sym, dia), _livre(xm, dia, A.BANCA)
+        dep = next((m for m in sorted(xm, key=lambda m: m['data']) if m['sym'] == sym and m['data'] > dia and (not r['data_saida'] or m['data'] <= r['data_saida'])), None)
+        if s: t += f"; você já tinha {sym} desde {_d(s['data'])}"
+        elif lv < r['entrada']: t += f'; seu caixa ({_n(lv)} USD) não pagava 1 ação'
+        elif dep: t += f"; você só entrou em {_d(dep['data'])}, por {dep['gatilho']} a {_n(dep['entrada'])}"
+        else: t += '; você não registrou compra nesse dia'
+        return [t]
+    if v['gatilho'] != r['gatilho']: out.append(f"entrou por {r['gatilho']}, a primeira ordem do scan atingida no dia")
+    if v['qtd'] != r['qtd'] and o is not None:
+        out.append(f'levou {r["qtd"]} de {o.plano}: só havia {_n(o.livre)} USD livres{preso(o)}' if r['qtd'] < o.plano else
+                   f'levou as {o.plano} ações que o scan pedia')
+    if abs(v['entrada'] / r['entrada'] - 1) > 0.001 and o is not None:
+        out.append(f'comprou no preço da ordem do scan ({_n(o.preco)})' if abs(r['entrada'] - o.preco) < 0.006 else
+                   f'a ação abriu acima da ordem ({_n(o.preco)}) e ele comprou na abertura ({_n(r["entrada"])})')
+    como = {'stop': 'no stop', 'stop no dia': 'no stop, no dia da compra', 'sinal': 'na venda stop por sinal', 'tempo': 'por tempo, no fechamento',
+            'stop na abertura': 'na abertura, já abaixo do stop', 'sinal na abertura': 'na abertura, já abaixo da venda stop por sinal'}
+    if v['data_saida'] != r['data_saida'] or (v['saida'] and abs(v['saida'] / r['saida'] - 1) > 0.001):
+        out.append(f"vendeu em {_d(r['data_saida'])} a {_n(r['saida'])}, {como.get(r['motivo'], r['motivo'])}" if r['data_saida'] else
+                   'segue comprado: o preço ainda não chegou no stop nem na venda stop por sinal')
+    return out
+
 def compara(D, fech):
     """comparação desde o início do robô, para o painel e o e-mail; None se ele ainda não rodou"""
     E = estado()
@@ -201,6 +266,7 @@ def compara(D, fech):
         X += [dict(sym=p.sym, gatilho=A.NOME.get(p.gatilho, p.gatilho), data=str(p.data), entrada=float(p.entrada), qtd=int(p.qtd), data_saida=None,
                    saida=None, motivo='aberta', pnl=round(PN._mtm(D, p.sym, ate, p.entrada, p.qtd), 2)) for p in P.itertuples()]
         return [[d, round(v - base, 2)] for d, v in cv], [x for x in X if str(ini) <= x['data'] <= str(ate)]
+    O = pd.read_csv(arq('ordens.csv'), dtype={'data': str}) if os.path.exists(arq('ordens.csv')) else pd.DataFrame(columns=OCOLS)
     cm, xm = lado(A.POS, A.TRD); cr, xr = lado(arq('posicoes.csv'), arq('trades.csv'))
     pares, resto = [], list(xm)
     for r in xr:
@@ -219,6 +285,7 @@ def compara(D, fech):
             if v['data_saida'] != r['data_saida']: dif.append('dia da saída')
             elif v['saida'] and abs(v['saida'] / r['saida'] - 1) > 0.001: dif.append('preço de venda')
         p['dif'] = ', '.join(dif) or 'igual'
+        p['porque'] = '; '.join(porque(p, xm, xr, O, A)) if dif else ''
     pares.sort(key=lambda p: (p['data'], p['sym']), reverse=True)
     ret = [float(df[df.date <= ate].c.iloc[-1] / df[df.date <= antes].c.iloc[-1] - 1) for df in D.values() if len(df[df.date <= antes])]
     av = pd.read_csv(arq('avisos.csv')).tail(15).values.tolist()[::-1] if os.path.exists(arq('avisos.csv')) else []
