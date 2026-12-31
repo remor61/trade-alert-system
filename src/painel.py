@@ -163,7 +163,7 @@ def grava(ctx, D, ev, PM):
         trades=trades[::-1], stats=estat([t['pnl'] for t in trades], A.BANCA),
         por_gatilho={g: estat(v, A.BANCA) for g, v in por_g.items()},
         pool=dict(atual=pool_det, eventos=eventos, provisorio=ctx.get('pool_prov')), acoes=todas,
-        dia=_dia(ctx.get('dia')))
+        dia=_dia(ctx.get('dia')), robo=_dia(ctx.get('robo')))
     if os.path.exists(ARQ_BT): out['backtest'] = json.load(open(ARQ_BT))
     tmp = ARQ + '.tmp'; json.dump(out, open(tmp, 'w'), ensure_ascii=False, default=str); os.replace(tmp, ARQ)
     print(f'PAINEL: {ARQ}')

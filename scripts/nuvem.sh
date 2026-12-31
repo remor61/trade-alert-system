@@ -7,6 +7,7 @@
 #   scripts/nuvem.sh registra compra|venda ...   registra uma execução (mesmos argumentos de src/alerta.py), refaz o painel web
 #                                      e publica (commit e push): o site mostra a operação em até 5 minutos
 #   scripts/nuvem.sh painel            só refaz e publica o painel (posições corrigidas à mão, por exemplo)
+#   scripts/nuvem.sh robo              depois do fechamento: refaz o pregão do robô (src/robo.py) e diz que barras de 5 min faltam
 #   scripts/nuvem.sh commit MSG        commit e push no repositório de dados
 set -e
 R=$(cd "$(dirname "$0")/.." && pwd)
@@ -30,10 +31,11 @@ publica() {   # refaz o painel e publica; se o painel falhar, o registro é publ
 case "$1" in
   faltando) $PY "$R/src/alerta.py" faltando ;;
   scan) $PY "$R/src/import_tv.py" --claude-logs --so-existentes > /dev/null; $PY "$R/src/import_batch.py" | tail -1; $PY "$R/src/alerta.py" --momento "$2" ;;
+  robo) $PY "$R/src/import_tv.py" --claude-logs --so-existentes > /dev/null; $PY "$R/src/import_batch.py" | tail -1; $PY "$R/src/robo.py" avanca || echo "ROBO: parou, siga com o scan" ;;
   indicador) $PY "$R/src/indicador_tv.py" ;;
   registra) shift
     case "$1" in compra|venda) atualiza; $PY "$R/src/alerta.py" "$@"; publica "registro: $*" ;; *) $PY "$R/src/alerta.py" "$@" ;; esac ;;
   painel) atualiza; publica "painel: refeito" ;;
   commit) cd "$D"; git add -A; git -c user.name="Scan Campanhas" -c user.email="noreply@anthropic.com" commit -qm "$2" || echo "nada para commitar"; git push -q origin HEAD:main ;;
-  *) echo "uso: $0 faltando | scan pre|fim|pos | indicador | registra compra|venda ... | painel | commit MSG"; exit 1 ;;
+  *) echo "uso: $0 faltando | scan pre|fim|pos | robo | indicador | registra compra|venda ... | painel | commit MSG"; exit 1 ;;
 esac
