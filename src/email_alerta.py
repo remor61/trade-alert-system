@@ -270,6 +270,21 @@ def _dia(ctx):
     return cartao(k + f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px">{L}</table>{aviso}'
                   f'<div style="font-size:11px;color:{CINZA_CL};margin-top:6px">Sem corretagem. Só conta o que você já registrou.</div>')
 
+def _robo(ctx):
+    """você x robô (src/robo.py), desde o início da comparação"""
+    X = ctx['robo']; cor = lambda v: VERDE if v > 0 else VERMELHO if v < 0 else TEXTO
+    kpi = lambda rot, v: (f'<td style="padding:0 8px 0 0;vertical-align:top"><div style="font-size:11px;color:{CINZA}">{rot}</div>'
+                          f'<div style="font-size:17px;font-weight:700;color:{cor(v)};white-space:nowrap">{v:+,.0f} USD</div></td>')
+    k = ('<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>' + kpi('Você', X['voce']) + kpi('Robô', X['robo'])
+         + kpi('34 ações paradas', X['benchmark']) + '</tr></table>')
+    lado = lambda t: '—' if t is None else f"{t['qtd']} × {f2(t['entrada'])} <b style=\"color:{cor(t['pnl'])}\">{t['pnl']:+,.0f}</b>"
+    st = f'padding:7px 0;border-top:1px solid {BORDA};font-size:12px;color:{CINZA}'
+    L = ''.join(f'<tr><td style="{st}"><b style="color:{TEXTO}">{e(t["sym"])}</b> {t["data"][8:10]}/{t["data"][5:7]}<br>{e(t["dif"])}</td>'
+                f'<td style="{st}">você<br>{lado(t["voce"])}</td><td style="{st}">robô<br>{lado(t["robo"])}</td></tr>' for t in X['trades'][:6])
+    return cartao(k + (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px">{L}</table>' if L else
+                       f'<div style="font-size:12px;color:{CINZA};margin-top:10px">Nenhuma compra desde o início.</div>')
+                  + f'<div style="font-size:11px;color:{CINZA_CL};margin-top:6px">Desde {X["inicio"][8:10]}/{X["inicio"][5:7]}, com as abertas a mercado. O robô segue o scan à risca, refeito com o 5 min depois do fechamento.' + (f' Falta o 5 min: processado só até {X["ate"][8:10]}/{X["ate"][5:7]}.' if X['atrasado'] else '') + ' Lista completa no painel.</div>')
+
 def enxuga(h):
     h = h.replace(' role="presentation"', '').replace('#ffffff', '#fff')
     h = re.sub(r'(#)([0-9a-f])\2([0-9a-f])\3([0-9a-f])\4(?=[;" ])', r'\1\2\3\4', h)
@@ -294,7 +309,7 @@ def html(ctx):
     s_ord = 'Ordens para amanhã' if m == 'pos' and not ctx['parcial'] else 'Ordens de hoje'
     fazer, pool = secao('O que fazer', _acoes(ctx)), secao(f"Pool no fechamento de {ctx['fech']:%d/%m}", _pool(ctx))
     resto = secao(s_ord, _ordens(ctx)) + secao('Posições abertas', _posicoes(ctx)) + secao('Banca', _banca(ctx))
-    if ctx['dia']: corpo = topo + erro + fazer + secao('Resultado do dia', _dia(ctx)) + pool + resto   # depois do fechamento
+    if ctx['dia']: corpo = topo + erro + fazer + secao('Resultado do dia', _dia(ctx)) + (secao('Você × robô', _robo(ctx)) if ctx.get('robo') else '') + pool + resto   # depois do fechamento
     else: corpo = topo + erro + fazer + resto + pool
     rodape = (f'<tr><td style="padding:18px 24px 22px 24px;font-size:11px;color:{CINZA};line-height:1.5">'
               'Para registrar uma execução, escreva numa sessão do Claude Code (repositório trade-alert-system): '

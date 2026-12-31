@@ -318,6 +318,10 @@ def scan(momento, agora=None, quieto=False, painel_so=False):
                posicoes=pos_info, ordens=ord_info)
     ctx['pool_info'] = cotacoes(pool_f, D, fech)
     ctx['dia'] = resultado_dia(D, PM, fech, P, T) if momento == 'pos' and not parcial else None
+    try:   # você x robô (src/robo.py); um erro aqui não para o scan
+        import robo; ctx['robo'] = robo.compara(D, fech)
+    except Exception as e:
+        ctx['robo'] = None; print(f'ROBO: erro na comparação, {type(e).__name__}: {e}')
     if not painel_so:
         os.makedirs(os.path.join(RESULTS, 'alertas'), exist_ok=True)
         f = os.path.join(RESULTS, 'alertas', f'{agora:%Y-%m-%d_%H%M}_{momento}.md'); open(f, 'w').write(txt)

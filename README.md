@@ -10,6 +10,7 @@ Backtest e monitoramento do setup de compra em sobrevenda do **Slow Stochastic 8
 | `src/import_tv.py` | Monta `data/<TICKER>/d.csv` e `w.csv` a partir das respostas do TradingView (`mcp-tv-get-ohlcv`), juntando com o arquivo atual. |
 | `src/import_batch.py` | Junta o candle do dia das 34 ações a partir de uma chamada `mcp-tv-get-symbol-data-batch` (scan ao vivo). |
 | `src/alerta.py` | Scan ao vivo da carteira real: pool, ordens com sizing, saídas das posições registradas (`compra`, `venda`, `posicoes`, `faltando`). |
+| `src/robo.py`, `src/testa_robo.py` | Robô de comparação: depois do fechamento, refaz o pregão seguindo o scan à risca, com o 5 min do TradingView. O teste confere trade a trade contra o backtest. |
 | `src/painel.py`, `web/`, `scripts/painel_backtest.sh` | Painel web privado e só leitura da carteira real (Cloudflare Pages, login com senha + autenticador): o scan grava `results/painel.json` no repositório de dados e o site lê esse arquivo com um token só leitura. O backtest do painel roda no computador local, com o 5 min (`scripts/painel_backtest.sh`). Deploy e segurança em `web/README.md`. |
 | `src/indicador_tv.py` | Gera o indicador `tradingview/campanhas_ao_vivo.pine` com o LENS e o pool embutidos. |
 | `src/stoch.py` | Slow Stoch 8/3/3. |
@@ -502,3 +503,16 @@ O usuário opera manualmente, a partir dos alertas, a estratégia **Inside + Tra
 
 ## Dados
 `data/` e `results/` ficam fora do git: os dados são do TradingView e podem ser refeitos com `import_tv.py`.
+
+## Robô de comparação
+
+`src/robo.py` segue o scan à risca, com a mesma banca e o mesmo risco da carteira operada à mão, para medir quanto a execução manual muda o resultado. Não envia ordens. No scan Pós, refaz o pregão com as ordens que o scan tinha dado na véspera:
+
+- os preços vêm do diário; as barras de 5 min do TradingView dizem o que aconteceu primeiro (gatilho, perda da mínima do sinal, stop). Só são buscadas para compras atingidas que cabem no caixa;
+- se falta o 5 min, o pregão fica pendente e é refeito no Pós seguinte, sem estimativa;
+- com mais de uma compra no dia, o caixa vai para a que aconteceu primeiro; o dinheiro das vendas só vale no dia seguinte;
+- se a ação abre no nível de venda ou abaixo, vende na abertura, como uma ordem stop. O backtest vende no fechamento; o aviso do dia mostra a diferença;
+- compra e stop na mesma barra de 5 min seguem a convenção do backtest e geram aviso;
+- não desconta corretagem nem escorregamento. A regra de cancelamento vale desde o primeiro dia do robô, mesmo antes de ter entrado no scan.
+
+O painel (aba Robô) e o e-mail do Pós comparam você, o robô e as 34 ações compradas e mantidas. `src/testa_robo.py --como-backtest` confere os trades um a um contra o backtest.

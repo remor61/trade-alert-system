@@ -205,6 +205,24 @@ V.trades = () => {
 };
 V.trades.depois = () => linha($('#chTr'), [{ nome: 'Patrimônio', pts: D.curva, cor: '#ff6a2a', area: true, ponto: true }], { h: 240 });
 
+V.robo = () => {
+  const x = D.robo;
+  if (!x) return `<section class="sec page-top"><h2>Você × robô</h2><p class="lead">O robô ainda não rodou. O primeiro pregão aparece aqui depois do scan Pós.</p></section>`;
+  const k = (n, v) => `<div class="card"><small>${n}</small><b class="${cls(v)}">${sgn(v, 0)} USD</b><span class="m">${pct(v / D.config.banca)} da banca</span></div>`;
+  const l = t => t ? `${t.qtd} × ${usd(t.entrada)}${t.saida ? ` → ${usd(t.saida)}` : ''}<div class="m">${esc(t.gatilho)} · ${esc(t.motivo || '—')}</div>` : '—';
+  const r = t => `<td class="r ${t ? cls(t.pnl) : ''}">${t ? sgn(t.pnl) : '—'}</td>`;
+  return `<section class="sec page-top"><h2>Você × robô</h2><p class="lead">O robô segue o scan à risca com a mesma banca. O dia é refeito depois do fechamento com as barras de 5 min · ${dmy(x.inicio)} a ${dmy(x.ate)}</p>
+    <div class="stats">${k('Você', x.voce)}${k('Robô', x.robo)}${k('34 ações compradas e mantidas', x.benchmark)}</div>
+    <div class="card gap18"><h3>Resultado acumulado <span>USD, com as abertas a mercado</span></h3><div id="chRobo"></div>
+      <div class="legend"><span><i style="background:#ffffff"></i>Você</span><span><i style="background:#ff6a2a"></i>Robô</span></div>
+      <p class="m" style="margin-top:10px">Simulação sem corretagem: preços do diário, ordem dos acontecimentos pelo 5 min.${x.atrasado ? ' <b class="orx">Falta o 5 min do último pregão: a comparação para em ' + dmy(x.ate) + '.</b>' : ''}</p></div>
+    <div class="card gap18"><h3>Trade a trade <span>${x.trades.length}</span></h3>${x.trades.length ? `<div class="tbl"><table><thead><tr><th>Ação</th><th>Compra</th><th>Diferença</th><th>Você</th><th class="r">USD</th><th>Robô</th><th class="r">USD</th></tr></thead><tbody>
+      ${x.trades.map(t => `<tr><td><b>${esc(t.sym)}</b></td><td>${dm(t.data)}</td><td class="${t.dif === 'igual' ? 'm' : 'orx'}">${esc(t.dif)}</td><td>${l(t.voce)}</td>${r(t.voce)}<td>${l(t.robo)}</td>${r(t.robo)}</tr>`).join('')}
+    </tbody></table></div>` : '<div class="vazio">Nenhuma compra desde o início.</div>'}</div>
+    ${x.avisos.length ? `<div class="card gap18"><h3>Avisos do robô <span>últimos ${x.avisos.length}</span></h3><div class="tbl"><table><tbody>${x.avisos.map(([q, a]) => `<tr><td>${dm(q)} ${esc(q.slice(11, 16))}</td><td style="white-space:normal">${esc(a)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}</section>`;
+};
+V.robo.depois = () => { const x = D.robo; if (x) linha($('#chRobo'), [{ nome: 'Você', pts: x.curva_voce, cor: '#ffffff', ponto: true }, { nome: 'Robô', pts: x.curva_robo, cor: '#ff6a2a', ponto: true }], { h: 260 }); };
+
 V.pool = () => {
   const [k, dir] = estado.ordAcoes;
   const val = a => k === 'pool' ? (a.aberta ? 2 : a.pool ? 1 : 0) : a[k];
