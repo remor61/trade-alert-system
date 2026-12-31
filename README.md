@@ -515,4 +515,4 @@ O usuário opera manualmente, a partir dos alertas, a estratégia **Inside + Tra
 - compra e stop na mesma barra de 5 min seguem a convenção do backtest e geram aviso;
 - não desconta corretagem nem escorregamento. A regra de cancelamento vale desde o primeiro dia do robô, mesmo antes de ter entrado no scan.
 
-O painel (aba Robô) e o e-mail do Pós comparam você, o robô e as 34 ações compradas e mantidas. `src/testa_robo.py --como-backtest` confere os trades um a um contra o backtest.
+O painel (aba Robô) e o e-mail do Pós comparam você, o robô e as 34 ações compradas e mantidas. Em cada trade diferente aparece o motivo do robô, tirado de `ordens.csv`, onde ele anota o que aconteceu com cada ordem do scan. `src/testa_robo.py --como-backtest` confere os trades um a um contra o backtest.

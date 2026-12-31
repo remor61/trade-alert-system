@@ -280,7 +280,8 @@ def _robo(ctx):
     lado = lambda t: '—' if t is None else f"{t['qtd']} × {f2(t['entrada'])} <b style=\"color:{cor(t['pnl'])}\">{t['pnl']:+,.0f}</b>"
     st = f'padding:7px 0;border-top:1px solid {BORDA};font-size:12px;color:{CINZA}'
     L = ''.join(f'<tr><td style="{st}"><b style="color:{TEXTO}">{e(t["sym"])}</b> {t["data"][8:10]}/{t["data"][5:7]}<br>{e(t["dif"])}</td>'
-                f'<td style="{st}">você<br>{lado(t["voce"])}</td><td style="{st}">robô<br>{lado(t["robo"])}</td></tr>' for t in X['trades'][:6])
+                f'<td style="{st}">você<br>{lado(t["voce"])}</td><td style="{st}">robô<br>{lado(t["robo"]) if t["robo"] else "não entrou"}</td></tr>'
+                + (f'<tr><td colspan="3" style="padding:0 0 8px 0;font-size:12px;line-height:1.45;color:{CINZA}"><b>Robô:</b> {e(t["porque"])}.</td></tr>' if t.get('porque') else '') for t in X['trades'][:6])
     return cartao(k + (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px">{L}</table>' if L else
                        f'<div style="font-size:12px;color:{CINZA};margin-top:10px">Nenhuma compra desde o início.</div>')
                   + f'<div style="font-size:11px;color:{CINZA_CL};margin-top:6px">Desde {X["inicio"][8:10]}/{X["inicio"][5:7]}, com as abertas a mercado. O robô segue o scan à risca, refeito com o 5 min depois do fechamento.' + (f' Falta o 5 min: processado só até {X["ate"][8:10]}/{X["ate"][5:7]}.' if X['atrasado'] else '') + ' Lista completa no painel.</div>')

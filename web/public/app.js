@@ -217,7 +217,7 @@ V.robo = () => {
       <div class="legend"><span><i style="background:#ffffff"></i>Você</span><span><i style="background:#ff6a2a"></i>Robô</span></div>
       <p class="m" style="margin-top:10px">Simulação sem corretagem: preços do diário, ordem dos acontecimentos pelo 5 min.${x.atrasado ? ' <b class="orx">Falta o 5 min do último pregão: a comparação para em ' + dmy(x.ate) + '.</b>' : ''}</p></div>
     <div class="card gap18"><h3>Trade a trade <span>${x.trades.length}</span></h3>${x.trades.length ? `<div class="tbl"><table><thead><tr><th>Ação</th><th>Compra</th><th>Diferença</th><th>Você</th><th class="r">USD</th><th>Robô</th><th class="r">USD</th></tr></thead><tbody>
-      ${x.trades.map(t => `<tr><td><b>${esc(t.sym)}</b></td><td>${dm(t.data)}</td><td class="${t.dif === 'igual' ? 'm' : 'orx'}">${esc(t.dif)}</td><td>${l(t.voce)}</td>${r(t.voce)}<td>${l(t.robo)}</td>${r(t.robo)}</tr>`).join('')}
+      ${x.trades.map(t => `<tr><td><b>${esc(t.sym)}</b></td><td>${dm(t.data)}</td><td class="${t.dif === 'igual' ? 'm' : 'orx'}">${esc(t.dif)}</td><td>${l(t.voce)}</td>${r(t.voce)}<td>${t.robo ? l(t.robo) : t.porque ? 'não entrou' : '—'}${t.porque ? `<div class="pq">${esc(t.porque)}</div>` : ''}</td>${r(t.robo)}</tr>`).join('')}
     </tbody></table></div>` : '<div class="vazio">Nenhuma compra desde o início.</div>'}</div>
     ${x.avisos.length ? `<div class="card gap18"><h3>Avisos do robô <span>últimos ${x.avisos.length}</span></h3><div class="tbl"><table><tbody>${x.avisos.map(([q, a]) => `<tr><td>${dm(q)} ${esc(q.slice(11, 16))}</td><td style="white-space:normal">${esc(a)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}</section>`;
 };
